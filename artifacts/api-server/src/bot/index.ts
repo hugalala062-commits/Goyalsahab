@@ -59,6 +59,7 @@ import {
   registerLevelingHandlers,
   handleRank, handleLeaderboard, handleLevelRoleAdd, handleLevelRoleRemove,
   handleLevelRoleList, handleInactive, handleStatroleAdd, handleStatroleRemove,
+  handleStatroleList, handlePlayerStats, handleTopChatters, handleTopVoice,
 } from "./modules/leveling.js";
 
 // Stats
@@ -119,7 +120,9 @@ const commands = [
 
   new SlashCommandBuilder()
     .setName("purge").setDescription("Bulk delete messages")
-    .addIntegerOption((o) => o.setName("amount").setDescription("Number to delete (1-100)").setRequired(true).setMinValue(1).setMaxValue(100)),
+    .addIntegerOption((o) => o.setName("amount").setDescription("Number to delete (1-100)").setRequired(true).setMinValue(1).setMaxValue(100))
+    .addUserOption((o) => o.setName("user").setDescription("Only delete messages from this user"))
+    .addBooleanOption((o) => o.setName("bots").setDescription("Only delete bot messages")),
 
   new SlashCommandBuilder()
     .setName("modlogs").setDescription("View mod history for a user")
@@ -273,20 +276,47 @@ const commands = [
       .addRoleOption((o) => o.setName("role").setDescription("Role to award").setRequired(true))
       .addIntegerOption((o) => o.setName("weekly_messages").setDescription("Messages per week required").setRequired(true)))
     .addSubcommand((s) => s.setName("remove").setDescription("Remove a statrole")
-      .addRoleOption((o) => o.setName("role").setDescription("Role to remove").setRequired(true))),
+      .addRoleOption((o) => o.setName("role").setDescription("Role to remove").setRequired(true)))
+    .addSubcommand((s) => s.setName("list").setDescription("List all active statroles")),
 
-  // ── Stats (ServerStats) ──
+  // ── Stats (ServerStats / Statbot) ──
   new SlashCommandBuilder()
     .setName("serverstats").setDescription("View live server statistics"),
 
   new SlashCommandBuilder()
     .setName("statcounter").setDescription("Manage live sidebar stat counters")
     .addSubcommand((s) => s.setName("add").setDescription("Add a live stat counter")
-      .addStringOption((o) => o.setName("type").setDescription("members | humans | bots | channels | roles").setRequired(true))
+      .addStringOption((o) => o.setName("type").setDescription("members | humans | bots | channels | roles | online").setRequired(true))
       .addChannelOption((o) => o.setName("category").setDescription("Category to place it in")))
     .addSubcommand((s) => s.setName("remove").setDescription("Remove a stat counter")
       .addStringOption((o) => o.setName("channel_id").setDescription("Channel ID to remove").setRequired(true)))
     .addSubcommand((s) => s.setName("list").setDescription("List all stat counters")),
+
+  new SlashCommandBuilder()
+    .setName("playerstats").setDescription("View deep analytics for a player")
+    .addUserOption((o) => o.setName("user").setDescription("Player to inspect (defaults to you)")),
+
+  new SlashCommandBuilder()
+    .setName("topchatters").setDescription("Leaderboard ranked by message count")
+    .addStringOption((o) =>
+      o.setName("period")
+        .setDescription("weekly (default) | alltime")
+        .addChoices(
+          { name: "This Week", value: "weekly" },
+          { name: "All Time", value: "alltime" },
+        ),
+    ),
+
+  new SlashCommandBuilder()
+    .setName("topvoice").setDescription("Leaderboard ranked by voice time")
+    .addStringOption((o) =>
+      o.setName("period")
+        .setDescription("weekly (default) | alltime")
+        .addChoices(
+          { name: "This Week", value: "weekly" },
+          { name: "All Time", value: "alltime" },
+        ),
+    ),
 
   // ── Creator (R.O.T.I.) ──
   new SlashCommandBuilder()
@@ -363,8 +393,8 @@ async function handleHelp(interaction: ChatInputCommandInteraction): Promise<voi
       { name: "🎫 Tickets", value: "`/ticket setup` — Private support ticket channels" },
       { name: "📝 Applications", value: "`/application create|addquestion|list` • `/application panel post|edit|list` • `/apply`" },
       { name: "📣 Announcements", value: "`/announce #channel [message]` — Fully customizable embeds with ping support" },
-      { name: "⭐ Leveling", value: "`/rank` `/leaderboard` `/levelrole` `/inactive` `/statrole`" },
-      { name: "📊 Stats", value: "`/serverstats` `/statcounter add|remove|list`" },
+      { name: "⭐ Leveling", value: "`/rank` `/leaderboard` `/levelrole` `/inactive` `/statrole add|remove|list`" },
+      { name: "📊 Stats", value: "`/serverstats` `/statcounter add|remove|list` `/playerstats` `/topchatters` `/topvoice`" },
       { name: "🎥 Creator Alerts", value: "`/youtube add|remove|list` `/twitch add|remove|list`" },
       { name: "🔒 Verification", value: "`/verify setup|disable` — CAPTCHA gate for new members" },
       { name: "🚨 Anti-Raid", value: "`/antiraid enable|disable|config` — Auto-kick mass-joins" },
@@ -391,6 +421,7 @@ export async function startBot(): Promise<void> {
       GatewayIntentBits.DirectMessages,
       GatewayIntentBits.GuildModeration,
       GatewayIntentBits.GuildInvites,
+      GatewayIntentBits.GuildPresences,
     ],
     partials: [Partials.Channel, Partials.Message, Partials.User],
   });
@@ -483,6 +514,10 @@ export async function startBot(): Promise<void> {
       if (commandName === "inactive") return await handleInactive(interaction);
       if (commandName === "statrole" && sub === "add") return await handleStatroleAdd(interaction);
       if (commandName === "statrole" && sub === "remove") return await handleStatroleRemove(interaction);
+      if (commandName === "statrole" && sub === "list") return await handleStatroleList(interaction);
+      if (commandName === "playerstats") return await handlePlayerStats(interaction);
+      if (commandName === "topchatters") return await handleTopChatters(interaction);
+      if (commandName === "topvoice") return await handleTopVoice(interaction);
 
       // Stats
       if (commandName === "serverstats") return await handleServerStats(interaction);

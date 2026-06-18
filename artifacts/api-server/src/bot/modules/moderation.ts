@@ -360,28 +360,53 @@ export async function handlePurge(
   interaction: ChatInputCommandInteraction,
 ): Promise<void> {
   if (!interaction.guild) return;
-  if (
-    !interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)
-  ) {
-    await interaction.reply({
-      content: "You do not have permission to manage messages.",
-      ephemeral: true,
+  if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)) {
+    await interaction.reply({ content: "You do not have permission to manage messages.", ephemeral: true });
+    return;
+  }
+
+  await interaction.deferReply({ ephemeral: true });
+
+  const amount = Math.min(100, Math.max(1, interaction.options.getInteger("amount") ?? 10));
+  const filterUser = interaction.options.getUser("user");
+  const botsOnly = interaction.options.getBoolean("bots") ?? false;
+  const channel = interaction.channel as TextChannel;
+
+  if (!filterUser && !botsOnly) {
+    const deleted = await channel.bulkDelete(amount, true);
+    await interaction.editReply({
+      embeds: [new EmbedBuilder().setColor(Colors.Blurple).setDescription(`🗑️ Deleted **${deleted.size}** messages.`)],
     });
     return;
   }
-  const amount = Math.min(
-    100,
-    Math.max(1, interaction.options.getInteger("amount") ?? 10),
-  );
-  const channel = interaction.channel as TextChannel;
-  const deleted = await channel.bulkDelete(amount, true);
-  await interaction.reply({
+
+  // Fetch more messages to find enough matching ones
+  const fetched = await channel.messages.fetch({ limit: 100 });
+  let filtered = fetched.filter((m) => {
+    const withinAge = Date.now() - m.createdTimestamp < 14 * 24 * 60 * 60 * 1000;
+    if (!withinAge) return false;
+    if (botsOnly) return m.author.bot;
+    if (filterUser) return m.author.id === filterUser.id;
+    return true;
+  });
+
+  // Only take up to the requested amount
+  const toDelete = [...filtered.values()].slice(0, amount);
+  if (!toDelete.length) {
+    await interaction.editReply({ content: "No matching messages found within the last 14 days." });
+    return;
+  }
+
+  const ids = toDelete.map((m) => m.id);
+  const deleted = await channel.bulkDelete(ids, true);
+
+  const label = botsOnly ? "bot" : filterUser ? `${filterUser.username}'s` : "";
+  await interaction.editReply({
     embeds: [
       new EmbedBuilder()
         .setColor(Colors.Blurple)
-        .setDescription(`Deleted **${deleted.size}** messages.`),
+        .setDescription(`🗑️ Deleted **${deleted.size}** ${label} messages.`),
     ],
-    ephemeral: true,
   });
 }
 

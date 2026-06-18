@@ -8,8 +8,14 @@ import {
   TextChannel,
 } from "discord.js";
 import { db } from "@workspace/db";
-import { userXp, levelRoles, voiceSessions, statroles } from "@workspace/db";
-import { eq, and, desc, lt, isNull, or } from "drizzle-orm";
+import {
+  userXp,
+  levelRoles,
+  voiceSessions,
+  voiceSessionLogs,
+  statroles,
+} from "@workspace/db";
+import { eq, and, desc, lt, isNull, or, sql } from "drizzle-orm";
 
 const XP_MIN = 15;
 const XP_MAX = 25;
@@ -47,15 +53,14 @@ async function checkAndAssignLevelRoles(
     .where(eq(levelRoles.guildId, member.guild.id));
 
   for (const lr of roles) {
-    if (newLevel >= lr.level) {
-      if (!member.roles.cache.has(lr.roleId)) {
-        await member.roles.add(lr.roleId, `Reached level ${lr.level}`).catch(() => null);
-      }
+    if (newLevel >= lr.level && !member.roles.cache.has(lr.roleId)) {
+      await member.roles.add(lr.roleId, `Reached level ${lr.level}`).catch(() => null);
     }
   }
 }
 
 export function registerLevelingHandlers(client: Client): void {
+  // ── Text XP ──
   client.on("messageCreate", async (message) => {
     if (message.author.bot || !message.guild) return;
 
@@ -105,12 +110,14 @@ export function registerLevelingHandlers(client: Client): void {
     }
   });
 
+  // ── Voice XP + session logging ──
   client.on("voiceStateUpdate", async (oldState: VoiceState, newState: VoiceState) => {
     if (!newState.guild) return;
     const userId = newState.member?.id;
     if (!userId || newState.member?.user.bot) return;
     const guildId = newState.guild.id;
 
+    // Joined a channel
     if (!oldState.channelId && newState.channelId) {
       await db.insert(voiceSessions).values({
         guildId,
@@ -119,12 +126,16 @@ export function registerLevelingHandlers(client: Client): void {
       });
     }
 
-    if (oldState.channelId && !newState.channelId) {
+    // Left or switched — close the open session
+    if (oldState.channelId) {
       const session = await db
         .select()
         .from(voiceSessions)
         .where(
-          and(eq(voiceSessions.guildId, guildId), eq(voiceSessions.userId, userId)),
+          and(
+            eq(voiceSessions.guildId, guildId),
+            eq(voiceSessions.userId, userId),
+          ),
         )
         .orderBy(desc(voiceSessions.joinedAt))
         .limit(1);
@@ -133,7 +144,17 @@ export function registerLevelingHandlers(client: Client): void {
         const minutes = Math.floor(
           (Date.now() - new Date(session[0].joinedAt!).getTime()) / 60_000,
         );
+
         if (minutes > 0) {
+          // Save historical log with channel info
+          await db.insert(voiceSessionLogs).values({
+            guildId,
+            userId,
+            channelId: session[0].channelId,
+            durationMinutes: minutes,
+          });
+
+          // Award XP
           const xpGain = minutes * 10;
           const user = await getOrCreateUser(userId, guildId);
           const newXp = user.xp + xpGain;
@@ -149,21 +170,29 @@ export function registerLevelingHandlers(client: Client): void {
             })
             .where(eq(userXp.id, user.id));
         }
+
         await db.delete(voiceSessions).where(eq(voiceSessions.id, session[0].id));
+      }
+
+      // If switched (not left), open a new session for the new channel
+      if (newState.channelId) {
+        await db.insert(voiceSessions).values({
+          guildId,
+          userId,
+          channelId: newState.channelId,
+        });
       }
     }
   });
 
+  // ── Weekly reset + statroles — runs hourly ──
   setInterval(async () => {
     const oneWeekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     const staleUsers = await db
       .select()
       .from(userXp)
       .where(
-        or(
-          lt(userXp.weeklyResetAt, oneWeekAgo),
-          isNull(userXp.weeklyResetAt),
-        ),
+        or(lt(userXp.weeklyResetAt, oneWeekAgo), isNull(userXp.weeklyResetAt)),
       );
 
     for (const u of staleUsers) {
@@ -196,6 +225,7 @@ export function registerLevelingHandlers(client: Client): void {
   }, 60 * 60 * 1000);
 }
 
+// ── /rank ──
 export async function handleRank(
   interaction: ChatInputCommandInteraction,
 ): Promise<void> {
@@ -243,6 +273,7 @@ export async function handleRank(
           { name: "Messages", value: String(data.totalMessages), inline: true },
           { name: "Voice Time", value: `${data.voiceMinutes} min`, inline: true },
           { name: "Weekly Messages", value: String(data.weeklyMessages), inline: true },
+          { name: "Weekly Voice", value: `${data.weeklyVoiceMinutes} min`, inline: true },
         )
         .setDescription(
           `**Progress to Level ${data.level + 1}**\n\`${bar}\` ${progress}/${needed} XP`,
@@ -251,6 +282,90 @@ export async function handleRank(
   });
 }
 
+// ── /playerstats ──
+export async function handlePlayerStats(
+  interaction: ChatInputCommandInteraction,
+): Promise<void> {
+  if (!interaction.guild) return;
+  await interaction.deferReply();
+
+  const target = interaction.options.getUser("user") ?? interaction.user;
+
+  const [data] = await db
+    .select()
+    .from(userXp)
+    .where(and(eq(userXp.userId, target.id), eq(userXp.guildId, interaction.guild.id)))
+    .limit(1);
+
+  if (!data) {
+    await interaction.editReply({
+      embeds: [
+        new EmbedBuilder()
+          .setColor(Colors.Grey)
+          .setDescription(`**${target.username}** has no tracked activity yet.`),
+      ],
+    });
+    return;
+  }
+
+  // Top voice channels by time spent
+  const channelTotals = await db
+    .select({
+      channelId: voiceSessionLogs.channelId,
+      totalMinutes: sql<number>`sum(${voiceSessionLogs.durationMinutes})`,
+    })
+    .from(voiceSessionLogs)
+    .where(
+      and(
+        eq(voiceSessionLogs.userId, target.id),
+        eq(voiceSessionLogs.guildId, interaction.guild.id),
+      ),
+    )
+    .groupBy(voiceSessionLogs.channelId)
+    .orderBy(desc(sql`sum(${voiceSessionLogs.durationMinutes})`))
+    .limit(5);
+
+  const channelLines = channelTotals.length
+    ? channelTotals.map(
+        (c) =>
+          `<#${c.channelId}> — **${c.totalMinutes} min** (${Math.floor(c.totalMinutes / 60)}h ${c.totalMinutes % 60}m)`,
+      ).join("\n")
+    : "*No voice activity logged yet*";
+
+  const hoursTotal = Math.floor(data.voiceMinutes / 60);
+  const minsRemainder = data.voiceMinutes % 60;
+
+  await interaction.editReply({
+    embeds: [
+      new EmbedBuilder()
+        .setColor(Colors.Blurple)
+        .setTitle(`📊 Player Stats — ${target.username}`)
+        .setThumbnail(target.displayAvatarURL())
+        .addFields(
+          { name: "⭐ Level", value: String(data.level), inline: true },
+          { name: "✨ Total XP", value: data.xp.toLocaleString(), inline: true },
+          { name: "\u200b", value: "\u200b", inline: true },
+          { name: "💬 Total Messages", value: data.totalMessages.toLocaleString(), inline: true },
+          { name: "📅 This Week", value: `${data.weeklyMessages} messages`, inline: true },
+          { name: "\u200b", value: "\u200b", inline: true },
+          { name: "🎙️ Total Voice Time", value: `${hoursTotal}h ${minsRemainder}m`, inline: true },
+          { name: "📅 This Week", value: `${data.weeklyVoiceMinutes} min`, inline: true },
+          { name: "\u200b", value: "\u200b", inline: true },
+          { name: "🏆 Top Voice Channels", value: channelLines },
+          {
+            name: "🕒 Last Seen",
+            value: data.lastMessageAt
+              ? `<t:${Math.floor(new Date(data.lastMessageAt).getTime() / 1000)}:R>`
+              : "Never",
+            inline: true,
+          },
+        )
+        .setTimestamp(),
+    ],
+  });
+}
+
+// ── /leaderboard ──
 export async function handleLeaderboard(
   interaction: ChatInputCommandInteraction,
 ): Promise<void> {
@@ -264,15 +379,12 @@ export async function handleLeaderboard(
     .limit(10);
 
   if (!top.length) {
-    await interaction.reply({
-      content: "No XP data yet — members need to chat first!",
-    });
+    await interaction.reply({ content: "No XP data yet — members need to chat first!" });
     return;
   }
 
   const lines = top.map(
-    (u, i) =>
-      `**${i + 1}.** <@${u.userId}> — Level ${u.level} • ${u.xp} XP`,
+    (u, i) => `**${i + 1}.** <@${u.userId}> — Level ${u.level} • ${u.xp.toLocaleString()} XP`,
   );
 
   await interaction.reply({
@@ -286,6 +398,87 @@ export async function handleLeaderboard(
   });
 }
 
+// ── /topchatters ──
+export async function handleTopChatters(
+  interaction: ChatInputCommandInteraction,
+): Promise<void> {
+  if (!interaction.guild) return;
+  const period = interaction.options.getString("period") ?? "weekly";
+
+  const top = await db
+    .select()
+    .from(userXp)
+    .where(eq(userXp.guildId, interaction.guild.id))
+    .orderBy(desc(period === "weekly" ? userXp.weeklyMessages : userXp.totalMessages))
+    .limit(10);
+
+  if (!top.length) {
+    await interaction.reply({ content: "No message data yet." });
+    return;
+  }
+
+  const lines = top
+    .filter((u) => (period === "weekly" ? u.weeklyMessages : u.totalMessages) > 0)
+    .map((u, i) => {
+      const count = period === "weekly" ? u.weeklyMessages : u.totalMessages;
+      return `**${i + 1}.** <@${u.userId}> — **${count.toLocaleString()}** messages`;
+    });
+
+  await interaction.reply({
+    embeds: [
+      new EmbedBuilder()
+        .setColor(Colors.Blue)
+        .setTitle(
+          `💬 Top Chatters — ${period === "weekly" ? "This Week" : "All Time"}`,
+        )
+        .setDescription(lines.join("\n") || "No data yet.")
+        .setTimestamp(),
+    ],
+  });
+}
+
+// ── /topvoice ──
+export async function handleTopVoice(
+  interaction: ChatInputCommandInteraction,
+): Promise<void> {
+  if (!interaction.guild) return;
+  const period = interaction.options.getString("period") ?? "weekly";
+
+  const top = await db
+    .select()
+    .from(userXp)
+    .where(eq(userXp.guildId, interaction.guild.id))
+    .orderBy(desc(period === "weekly" ? userXp.weeklyVoiceMinutes : userXp.voiceMinutes))
+    .limit(10);
+
+  if (!top.length) {
+    await interaction.reply({ content: "No voice data yet." });
+    return;
+  }
+
+  const lines = top
+    .filter((u) => (period === "weekly" ? u.weeklyVoiceMinutes : u.voiceMinutes) > 0)
+    .map((u, i) => {
+      const mins = period === "weekly" ? u.weeklyVoiceMinutes : u.voiceMinutes;
+      const h = Math.floor(mins / 60);
+      const m = mins % 60;
+      return `**${i + 1}.** <@${u.userId}> — **${h}h ${m}m**`;
+    });
+
+  await interaction.reply({
+    embeds: [
+      new EmbedBuilder()
+        .setColor(Colors.Purple)
+        .setTitle(
+          `🎙️ Top Voice — ${period === "weekly" ? "This Week" : "All Time"}`,
+        )
+        .setDescription(lines.join("\n") || "No voice activity yet.")
+        .setTimestamp(),
+    ],
+  });
+}
+
+// ── /levelrole add ──
 export async function handleLevelRoleAdd(
   interaction: ChatInputCommandInteraction,
 ): Promise<void> {
@@ -293,11 +486,7 @@ export async function handleLevelRoleAdd(
   const level = interaction.options.getInteger("level", true);
   const role = interaction.options.getRole("role", true);
 
-  await db.insert(levelRoles).values({
-    guildId: interaction.guild.id,
-    level,
-    roleId: role.id,
-  });
+  await db.insert(levelRoles).values({ guildId: interaction.guild.id, level, roleId: role.id });
 
   await interaction.reply({
     embeds: [
@@ -310,6 +499,7 @@ export async function handleLevelRoleAdd(
   });
 }
 
+// ── /levelrole remove ──
 export async function handleLevelRoleRemove(
   interaction: ChatInputCommandInteraction,
 ): Promise<void> {
@@ -318,12 +508,7 @@ export async function handleLevelRoleRemove(
 
   await db
     .delete(levelRoles)
-    .where(
-      and(
-        eq(levelRoles.guildId, interaction.guild.id),
-        eq(levelRoles.level, level),
-      ),
-    );
+    .where(and(eq(levelRoles.guildId, interaction.guild.id), eq(levelRoles.level, level)));
 
   await interaction.reply({
     embeds: [
@@ -334,6 +519,7 @@ export async function handleLevelRoleRemove(
   });
 }
 
+// ── /levelrole list ──
 export async function handleLevelRoleList(
   interaction: ChatInputCommandInteraction,
 ): Promise<void> {
@@ -357,13 +543,12 @@ export async function handleLevelRoleList(
       new EmbedBuilder()
         .setColor(Colors.Blurple)
         .setTitle("Level Roles")
-        .setDescription(
-          roles.map((r) => `Level **${r.level}** → <@&${r.roleId}>`).join("\n"),
-        ),
+        .setDescription(roles.map((r) => `Level **${r.level}** → <@&${r.roleId}>`).join("\n")),
     ],
   });
 }
 
+// ── /inactive ──
 export async function handleInactive(
   interaction: ChatInputCommandInteraction,
 ): Promise<void> {
@@ -409,11 +594,12 @@ export async function handleInactive(
         .setColor(Colors.Orange)
         .setTitle(`Inactive Members (${days}+ days)`)
         .setDescription(lines.join("\n"))
-        .setFooter({ text: `Showing up to 25 results` }),
+        .setFooter({ text: "Showing up to 25 results" }),
     ],
   });
 }
 
+// ── /statrole add ──
 export async function handleStatroleAdd(
   interaction: ChatInputCommandInteraction,
 ): Promise<void> {
@@ -432,12 +618,13 @@ export async function handleStatroleAdd(
       new EmbedBuilder()
         .setColor(Colors.Green)
         .setDescription(
-          `Members who send **${threshold}+ messages per week** will automatically receive <@&${role.id}>. The role is removed if they drop below the threshold.`,
+          `Members who send **${threshold}+ messages per week** will automatically receive <@&${role.id}>. The role is removed if they drop below the threshold.\n\n*Roles update every hour.*`,
         ),
     ],
   });
 }
 
+// ── /statrole remove ──
 export async function handleStatroleRemove(
   interaction: ChatInputCommandInteraction,
 ): Promise<void> {
@@ -446,18 +633,46 @@ export async function handleStatroleRemove(
 
   await db
     .delete(statroles)
-    .where(
-      and(
-        eq(statroles.guildId, interaction.guild.id),
-        eq(statroles.roleId, role.id),
-      ),
-    );
+    .where(and(eq(statroles.guildId, interaction.guild.id), eq(statroles.roleId, role.id)));
 
   await interaction.reply({
     embeds: [
       new EmbedBuilder()
         .setColor(Colors.Green)
         .setDescription(`Statrole for <@&${role.id}> removed.`),
+    ],
+  });
+}
+
+// ── /statrole list ──
+export async function handleStatroleList(
+  interaction: ChatInputCommandInteraction,
+): Promise<void> {
+  if (!interaction.guild) return;
+  const roles = await db
+    .select()
+    .from(statroles)
+    .where(eq(statroles.guildId, interaction.guild.id));
+
+  if (!roles.length) {
+    await interaction.reply({
+      content: "No statroles configured. Use `/statrole add` to set some up.",
+      ephemeral: true,
+    });
+    return;
+  }
+
+  await interaction.reply({
+    embeds: [
+      new EmbedBuilder()
+        .setColor(Colors.Blurple)
+        .setTitle("Statroles")
+        .setDescription(
+          roles
+            .map((r) => `<@&${r.roleId}> — **${r.weeklyMessageThreshold}** messages/week`)
+            .join("\n"),
+        )
+        .setFooter({ text: "Roles are auto-assigned and removed every hour" }),
     ],
   });
 }

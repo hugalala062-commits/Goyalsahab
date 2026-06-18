@@ -39,7 +39,17 @@ export const statroles = pgTable("statroles", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+export const voiceSessionLogs = pgTable("voice_session_logs", {
+  id: serial("id").primaryKey(),
+  guildId: text("guild_id").notNull(),
+  userId: text("user_id").notNull(),
+  channelId: text("channel_id").notNull(),
+  durationMinutes: integer("duration_minutes").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 export type UserXp = typeof userXp.$inferSelect;
 export type LevelRole = typeof levelRoles.$inferSelect;
 export type VoiceSession = typeof voiceSessions.$inferSelect;
 export type Statrole = typeof statroles.$inferSelect;
+export type VoiceSessionLog = typeof voiceSessionLogs.$inferSelect;

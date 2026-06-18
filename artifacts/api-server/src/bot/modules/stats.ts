@@ -18,6 +18,7 @@ const STAT_LABELS: Record<string, string> = {
   bots: "🤖 Bots",
   channels: "💬 Channels",
   roles: "🏷️ Roles",
+  online: "🟢 Online",
 };
 
 async function getStatValue(guild: Guild, statType: string): Promise<string> {
@@ -32,6 +33,15 @@ async function getStatValue(guild: Guild, statType: string): Promise<string> {
       return String(guild.channels.cache.size);
     case "roles":
       return String(guild.roles.cache.size);
+    case "online":
+      return String(
+        guild.members.cache.filter(
+          (m) =>
+            !m.user.bot &&
+            m.presence != null &&
+            m.presence.status !== "offline",
+        ).size,
+      );
     default:
       return "?";
   }
