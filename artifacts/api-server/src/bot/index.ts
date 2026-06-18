@@ -51,7 +51,7 @@ import {
 import {
   registerApplicationHandlers,
   handleApplicationCreate, handleApplicationAddQuestion,
-  handleApply, handleApplicationList,
+  handleApply, handleApplicationList, handleApplicationPanel,
 } from "./modules/applications.js";
 
 // Leveling
@@ -80,6 +80,15 @@ import {
   registerVerificationHandlers,
   handleVerifySetup, handleVerifyDisable, handleAntiRaidSetup,
 } from "./modules/verification.js";
+
+// Advanced Logging
+import {
+  registerAdvancedLoggingHandlers,
+  handleLogSetup, handleLogStatus,
+} from "./modules/advanced_logging.js";
+
+// Announce
+import { handleAnnounce } from "./modules/announce.js";
 
 const commands = [
   // ── Moderation ──
@@ -191,18 +200,51 @@ const commands = [
 
   // ── Applications ──
   new SlashCommandBuilder()
-    .setName("application").setDescription("Manage application forms")
+    .setName("application").setDescription("Manage application forms and panels")
     .addSubcommand((s) => s.setName("create").setDescription("Create an application form")
       .addStringOption((o) => o.setName("name").setDescription("Form name").setRequired(true))
       .addChannelOption((o) => o.setName("review_channel").setDescription("Where submissions are sent")))
     .addSubcommand((s) => s.setName("addquestion").setDescription("Add a question to a form")
       .addStringOption((o) => o.setName("form").setDescription("Form name").setRequired(true))
       .addStringOption((o) => o.setName("question").setDescription("Question to ask").setRequired(true)))
-    .addSubcommand((s) => s.setName("list").setDescription("List all application forms")),
+    .addSubcommand((s) => s.setName("list").setDescription("List all application forms"))
+    .addSubcommand((s) => s.setName("panel-post").setDescription("Post a customizable apply panel")
+      .addStringOption((o) => o.setName("form").setDescription("Form name").setRequired(true))
+      .addChannelOption((o) => o.setName("channel").setDescription("Channel to post in").setRequired(true))
+      .addStringOption((o) => o.setName("title").setDescription("Panel title"))
+      .addStringOption((o) => o.setName("description").setDescription("Panel description"))
+      .addStringOption((o) => o.setName("color").setDescription("Hex color e.g. #5865F2"))
+      .addStringOption((o) => o.setName("thumbnail_url").setDescription("Thumbnail image URL"))
+      .addStringOption((o) => o.setName("footer").setDescription("Footer text"))
+      .addStringOption((o) => o.setName("button_label").setDescription("Button label (default: Apply Now)"))
+      .addStringOption((o) => o.setName("button_style").setDescription("Primary | Secondary | Success | Danger")))
+    .addSubcommand((s) => s.setName("panel-edit").setDescription("Edit an existing panel")
+      .addIntegerOption((o) => o.setName("panel_id").setDescription("Panel ID from /application panel-list").setRequired(true))
+      .addStringOption((o) => o.setName("title").setDescription("New title"))
+      .addStringOption((o) => o.setName("description").setDescription("New description"))
+      .addStringOption((o) => o.setName("color").setDescription("New hex color"))
+      .addStringOption((o) => o.setName("thumbnail_url").setDescription("New thumbnail URL"))
+      .addStringOption((o) => o.setName("footer").setDescription("New footer text"))
+      .addStringOption((o) => o.setName("button_label").setDescription("New button label"))
+      .addStringOption((o) => o.setName("button_style").setDescription("Primary | Secondary | Success | Danger")))
+    .addSubcommand((s) => s.setName("panel-list").setDescription("List all posted panels")),
 
   new SlashCommandBuilder()
     .setName("apply").setDescription("Submit an application via DM")
     .addStringOption((o) => o.setName("form").setDescription("Form name").setRequired(true)),
+
+  // ── Announce ──
+  new SlashCommandBuilder()
+    .setName("announce").setDescription("Send a formatted announcement")
+    .addChannelOption((o) => o.setName("channel").setDescription("Target channel").setRequired(true))
+    .addStringOption((o) => o.setName("message").setDescription("Announcement body").setRequired(true))
+    .addStringOption((o) => o.setName("title").setDescription("Embed title"))
+    .addStringOption((o) => o.setName("color").setDescription("Color: red | green | blue | gold | blurple | or hex (#RRGGBB)"))
+    .addStringOption((o) => o.setName("ping").setDescription("everyone | here"))
+    .addStringOption((o) => o.setName("image_url").setDescription("Large image at the bottom"))
+    .addStringOption((o) => o.setName("thumbnail_url").setDescription("Small thumbnail image"))
+    .addStringOption((o) => o.setName("footer").setDescription("Footer text"))
+    .addBooleanOption((o) => o.setName("embed").setDescription("Send as embed? (default: true)")),
 
   // ── Leveling (Arcane) ──
   new SlashCommandBuilder()
@@ -283,8 +325,25 @@ const commands = [
     .addSubcommand((s) => s.setName("config").setDescription("Configure anti-raid thresholds")
       .addIntegerOption((o) => o.setName("threshold").setDescription("Joins that trigger raid mode").setMinValue(3))
       .addIntegerOption((o) => o.setName("window_seconds").setDescription("Time window in seconds").setMinValue(5))
-      .addStringOption((o) => o.setName("action").setDescription("kick | ban | lockdown"))
+      .addStringOption((o) => o.setName("action").setDescription("kick | ban"))
       .addChannelOption((o) => o.setName("alert_channel").setDescription("Channel for raid alerts"))),
+
+  // ── Logging (Zynrax-style) ──
+  new SlashCommandBuilder()
+    .setName("logsetup").setDescription("Configure granular log channels")
+    .addSubcommand((s) => s.setName("mod").setDescription("Set #mod-logs channel (bans, kicks, mutes, warns)")
+      .addChannelOption((o) => o.setName("channel").setDescription("Log channel").setRequired(true)))
+    .addSubcommand((s) => s.setName("messages").setDescription("Set #message-logs channel (deleted/edited messages)")
+      .addChannelOption((o) => o.setName("channel").setDescription("Log channel").setRequired(true)))
+    .addSubcommand((s) => s.setName("server").setDescription("Set #server-logs channel (roles, channels, anti-nuke)")
+      .addChannelOption((o) => o.setName("channel").setDescription("Log channel").setRequired(true)))
+    .addSubcommand((s) => s.setName("members").setDescription("Set #member-logs channel (join/leave, invites, nicknames)")
+      .addChannelOption((o) => o.setName("channel").setDescription("Log channel").setRequired(true)))
+    .addSubcommand((s) => s.setName("voice").setDescription("Set voice logs channel (join/leave/switch/stream)")
+      .addChannelOption((o) => o.setName("channel").setDescription("Log channel").setRequired(true))),
+
+  new SlashCommandBuilder()
+    .setName("logstatus").setDescription("View current logging configuration"),
 
   // ── Help ──
   new SlashCommandBuilder()
@@ -302,12 +361,14 @@ async function handleHelp(interaction: ChatInputCommandInteraction): Promise<voi
       { name: "📅 Events", value: "`/event create|list|delete` — RSVP buttons auto-posted" },
       { name: "🔊 Voice", value: "`/voicemaster setup` — Auto temp channels on join" },
       { name: "🎫 Tickets", value: "`/ticket setup` — Private support ticket channels" },
-      { name: "📝 Applications", value: "`/application create|addquestion|list` / `/apply [form]`" },
+      { name: "📝 Applications", value: "`/application create|addquestion|list` • `/application panel post|edit|list` • `/apply`" },
+      { name: "📣 Announcements", value: "`/announce #channel [message]` — Fully customizable embeds with ping support" },
       { name: "⭐ Leveling", value: "`/rank` `/leaderboard` `/levelrole` `/inactive` `/statrole`" },
       { name: "📊 Stats", value: "`/serverstats` `/statcounter add|remove|list`" },
       { name: "🎥 Creator Alerts", value: "`/youtube add|remove|list` `/twitch add|remove|list`" },
       { name: "🔒 Verification", value: "`/verify setup|disable` — CAPTCHA gate for new members" },
       { name: "🚨 Anti-Raid", value: "`/antiraid enable|disable|config` — Auto-kick mass-joins" },
+      { name: "🔍 Logging", value: "`/logsetup mod|messages|server|members|voice` `/logstatus` — Zynrax-style 4-channel granular logging" },
     )
     .setFooter({ text: "All-in-One Discord Bot" });
   await interaction.reply({ embeds: [embed], ephemeral: true });
@@ -329,6 +390,7 @@ export async function startBot(): Promise<void> {
       GatewayIntentBits.GuildVoiceStates,
       GatewayIntentBits.DirectMessages,
       GatewayIntentBits.GuildModeration,
+      GatewayIntentBits.GuildInvites,
     ],
     partials: [Partials.Channel, Partials.Message, Partials.User],
   });
@@ -344,6 +406,7 @@ export async function startBot(): Promise<void> {
   registerStatsHandlers(client);
   registerCreatorHandlers(client);
   registerVerificationHandlers(client);
+  registerAdvancedLoggingHandlers(client);
 
   client.on(Events.ClientReady, async (c) => {
     logger.info({ tag: c.user.tag }, "Discord bot logged in");
@@ -405,7 +468,11 @@ export async function startBot(): Promise<void> {
       if (commandName === "application" && sub === "create") return await handleApplicationCreate(interaction);
       if (commandName === "application" && sub === "addquestion") return await handleApplicationAddQuestion(interaction);
       if (commandName === "application" && sub === "list") return await handleApplicationList(interaction);
+      if (commandName === "application" && (sub === "panel-post" || sub === "panel-edit" || sub === "panel-list")) return await handleApplicationPanel(interaction);
       if (commandName === "apply") return await handleApply(interaction);
+
+      // Announce
+      if (commandName === "announce") return await handleAnnounce(interaction);
 
       // Leveling
       if (commandName === "rank") return await handleRank(interaction);
@@ -435,6 +502,10 @@ export async function startBot(): Promise<void> {
       if (commandName === "verify" && sub === "setup") return await handleVerifySetup(interaction);
       if (commandName === "verify" && sub === "disable") return await handleVerifyDisable(interaction);
       if (commandName === "antiraid") return await handleAntiRaidSetup(interaction);
+
+      // Logging
+      if (commandName === "logsetup") return await handleLogSetup(interaction);
+      if (commandName === "logstatus") return await handleLogStatus(interaction);
 
       // Help
       if (commandName === "help") return await handleHelp(interaction);

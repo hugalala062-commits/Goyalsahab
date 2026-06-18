@@ -12,7 +12,7 @@ import {
   DMChannel,
 } from "discord.js";
 import { db } from "@workspace/db";
-import { applicationForms, applicationSubmissions } from "@workspace/db";
+import { applicationForms, applicationSubmissions, applicationPanels } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 
 const pendingSessions = new Map<
@@ -396,4 +396,248 @@ export async function handleApplicationList(
         .setDescription(lines.join("\n")),
     ],
   });
+}
+
+const BUTTON_STYLE_MAP: Record<string, ButtonStyle> = {
+  Primary: ButtonStyle.Primary,
+  Secondary: ButtonStyle.Secondary,
+  Success: ButtonStyle.Success,
+  Danger: ButtonStyle.Danger,
+};
+
+export async function handleApplicationPanel(
+  interaction: ChatInputCommandInteraction,
+): Promise<void> {
+  if (!interaction.guild) return;
+  if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+    await interaction.reply({ content: "You need Manage Server permission.", ephemeral: true });
+    return;
+  }
+
+  const sub = interaction.options.getSubcommand();
+
+  if (sub === "panel-post") {
+    const formName = interaction.options.getString("form", true);
+    const channel = interaction.options.getChannel("channel", true);
+    const title = interaction.options.getString("title");
+    const description = interaction.options.getString("description");
+    const color = interaction.options.getString("color");
+    const thumbnailUrl = interaction.options.getString("thumbnail_url");
+    const footer = interaction.options.getString("footer");
+    const buttonLabel = interaction.options.getString("button_label") ?? "Apply Now";
+    const buttonStyle = interaction.options.getString("button_style") ?? "Primary";
+
+    const form = await db
+      .select()
+      .from(applicationForms)
+      .where(
+        and(
+          eq(applicationForms.guildId, interaction.guild.id),
+          eq(applicationForms.name, formName),
+        ),
+      )
+      .limit(1);
+
+    if (!form[0]) {
+      await interaction.reply({ content: `Form **${formName}** not found.`, ephemeral: true });
+      return;
+    }
+
+    const target = interaction.guild.channels.cache.get(channel.id) as TextChannel | undefined;
+    if (!target) {
+      await interaction.reply({ content: "Channel not found.", ephemeral: true });
+      return;
+    }
+
+    const parsedColor = color
+      ? parseInt(color.replace("#", ""), 16) || Colors.Blurple
+      : Colors.Blurple;
+
+    const embed = new EmbedBuilder()
+      .setColor(parsedColor)
+      .setTitle(title ?? `${form[0].name} Applications`)
+      .setDescription(
+        description ??
+          `Click the button below to submit your application for **${form[0].name}**.\n\nYou will receive the questions via DM.`,
+      )
+      .addFields({
+        name: "Questions",
+        value: String((form[0].questions as string[]).length),
+        inline: true,
+      });
+
+    if (thumbnailUrl) embed.setThumbnail(thumbnailUrl);
+    if (footer) embed.setFooter({ text: footer });
+    embed.setTimestamp();
+
+    const style = BUTTON_STYLE_MAP[buttonStyle] ?? ButtonStyle.Primary;
+    const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`apply_form_${form[0].id}`)
+        .setLabel(buttonLabel)
+        .setStyle(style),
+    );
+
+    const msg = await target.send({ embeds: [embed], components: [row] });
+
+    await db.insert(applicationPanels).values({
+      guildId: interaction.guild.id,
+      formId: form[0].id,
+      channelId: channel.id,
+      messageId: msg.id,
+      title: title ?? null,
+      description: description ?? null,
+      color: color ?? "#5865F2",
+      thumbnailUrl: thumbnailUrl ?? null,
+      footerText: footer ?? null,
+      buttonLabel,
+      buttonStyle,
+    });
+
+    await interaction.reply({
+      embeds: [
+        new EmbedBuilder()
+          .setColor(Colors.Green)
+          .setTitle("Application Panel Posted")
+          .setDescription(
+            `Panel for **${form[0].name}** posted in <#${channel.id}>.\nMembers can click the button to apply — they'll receive questions in DMs.`,
+          ),
+      ],
+      ephemeral: true,
+    });
+    return;
+  }
+
+  if (sub === "panel-edit") {
+    const panelId = interaction.options.getInteger("panel_id", true);
+    const title = interaction.options.getString("title");
+    const description = interaction.options.getString("description");
+    const color = interaction.options.getString("color");
+    const thumbnailUrl = interaction.options.getString("thumbnail_url");
+    const footer = interaction.options.getString("footer");
+    const buttonLabel = interaction.options.getString("button_label");
+    const buttonStyle = interaction.options.getString("button_style");
+
+    const panel = await db
+      .select()
+      .from(applicationPanels)
+      .where(
+        and(
+          eq(applicationPanels.guildId, interaction.guild.id),
+          eq(applicationPanels.id, panelId),
+        ),
+      )
+      .limit(1);
+
+    if (!panel[0]) {
+      await interaction.reply({ content: `Panel #${panelId} not found.`, ephemeral: true });
+      return;
+    }
+
+    const form = await db
+      .select()
+      .from(applicationForms)
+      .where(eq(applicationForms.id, panel[0].formId))
+      .limit(1);
+
+    if (!form[0]) {
+      await interaction.reply({ content: "Original form no longer exists.", ephemeral: true });
+      return;
+    }
+
+    const updates: Partial<typeof applicationPanels.$inferInsert> = { updatedAt: new Date() };
+    if (title !== null && title !== undefined) updates.title = title;
+    if (description !== null && description !== undefined) updates.description = description;
+    if (color !== null && color !== undefined) updates.color = color;
+    if (thumbnailUrl !== null && thumbnailUrl !== undefined) updates.thumbnailUrl = thumbnailUrl;
+    if (footer !== null && footer !== undefined) updates.footerText = footer;
+    if (buttonLabel !== null && buttonLabel !== undefined) updates.buttonLabel = buttonLabel;
+    if (buttonStyle !== null && buttonStyle !== undefined) updates.buttonStyle = buttonStyle;
+
+    await db.update(applicationPanels).set(updates).where(eq(applicationPanels.id, panelId));
+
+    const merged = { ...panel[0], ...updates };
+    const parsedColor = merged.color
+      ? parseInt(merged.color.replace("#", ""), 16) || Colors.Blurple
+      : Colors.Blurple;
+
+    const embed = new EmbedBuilder()
+      .setColor(parsedColor)
+      .setTitle(merged.title ?? `${form[0].name} Applications`)
+      .setDescription(
+        merged.description ??
+          `Click the button below to submit your application for **${form[0].name}**.\n\nYou will receive the questions via DM.`,
+      )
+      .addFields({
+        name: "Questions",
+        value: String((form[0].questions as string[]).length),
+        inline: true,
+      })
+      .setTimestamp();
+
+    if (merged.thumbnailUrl) embed.setThumbnail(merged.thumbnailUrl);
+    if (merged.footerText) embed.setFooter({ text: merged.footerText });
+
+    const style = BUTTON_STYLE_MAP[merged.buttonStyle ?? "Primary"] ?? ButtonStyle.Primary;
+    const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`apply_form_${form[0].id}`)
+        .setLabel(merged.buttonLabel ?? "Apply Now")
+        .setStyle(style),
+    );
+
+    try {
+      const ch = interaction.guild.channels.cache.get(panel[0].channelId) as TextChannel | undefined;
+      if (ch && panel[0].messageId) {
+        const msg = await ch.messages.fetch(panel[0].messageId);
+        await msg.edit({ embeds: [embed], components: [row] });
+      }
+    } catch {
+      // Message may have been deleted
+    }
+
+    await interaction.reply({
+      embeds: [
+        new EmbedBuilder()
+          .setColor(Colors.Green)
+          .setDescription(`Panel #${panelId} updated successfully.`),
+      ],
+      ephemeral: true,
+    });
+    return;
+  }
+
+  if (sub === "panel-list") {
+    const panels = await db
+      .select()
+      .from(applicationPanels)
+      .where(eq(applicationPanels.guildId, interaction.guild.id));
+
+    if (!panels.length) {
+      await interaction.reply({
+        embeds: [
+          new EmbedBuilder()
+            .setColor(Colors.Grey)
+            .setDescription("No panels posted yet. Use `/application panel post` to create one."),
+        ],
+        ephemeral: true,
+      });
+      return;
+    }
+
+    const lines = panels.map(
+      (p) => `**#${p.id}** — <#${p.channelId}> • Form ID: ${p.formId} • Button: \`${p.buttonLabel}\``,
+    );
+
+    await interaction.reply({
+      embeds: [
+        new EmbedBuilder()
+          .setColor(Colors.Blurple)
+          .setTitle("Application Panels")
+          .setDescription(lines.join("\n"))
+          .setFooter({ text: "Use /application panel edit [panel_id] to customize" }),
+      ],
+      ephemeral: true,
+    });
+  }
 }

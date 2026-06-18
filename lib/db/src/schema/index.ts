@@ -10,3 +10,5 @@ export * from "./leveling";
 export * from "./stats";
 export * from "./creator";
 export * from "./verification";
+export * from "./logging";
+export * from "./panels";
