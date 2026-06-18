@@ -91,6 +91,22 @@ import {
 // Announce
 import { handleAnnounce } from "./modules/announce.js";
 
+// Economy (Mimu-style)
+import {
+  registerEconomyHandlers,
+  handleEconomySetup, handleBalance, handleDaily, handleWork,
+  handlePay, handleGive, handleGamble, handlePet, handleSnuggle,
+  handleRichlist, handleShopView, handleShopAdd, handleShopRemove,
+  handleBuy, handleDrop,
+  handleAutoresponderAdd, handleAutoresponderRemove, handleAutoresponderList,
+} from "./modules/economy.js";
+
+// Giveaway (Giveaway Boat-style)
+import {
+  registerGiveawayHandlers,
+  handleGiveawayStart, handleGiveawayEnd, handleGiveawayReroll, handleGiveawayList,
+} from "./modules/giveaway.js";
+
 const commands = [
   // ── Moderation ──
   new SlashCommandBuilder()
@@ -358,6 +374,101 @@ const commands = [
       .addStringOption((o) => o.setName("action").setDescription("kick | ban"))
       .addChannelOption((o) => o.setName("alert_channel").setDescription("Channel for raid alerts"))),
 
+  // ── Economy (Mimu-style) ──
+  new SlashCommandBuilder()
+    .setName("economy").setDescription("Configure server economy")
+    .addSubcommand((s) => s.setName("setup").setDescription("Set currency name, symbol, and daily reward")
+      .addStringOption((o) => o.setName("name").setDescription("Currency name (e.g. coins)"))
+      .addStringOption((o) => o.setName("symbol").setDescription("Currency emoji/symbol (e.g. 🍩)"))
+      .addIntegerOption((o) => o.setName("daily").setDescription("Daily reward amount").setMinValue(1))),
+
+  new SlashCommandBuilder()
+    .setName("balance").setDescription("Check a user's balance")
+    .addUserOption((o) => o.setName("user").setDescription("User to check (defaults to you)")),
+
+  new SlashCommandBuilder()
+    .setName("daily").setDescription("Claim your daily currency reward"),
+
+  new SlashCommandBuilder()
+    .setName("work").setDescription("Work for currency (1h cooldown)"),
+
+  new SlashCommandBuilder()
+    .setName("pay").setDescription("Send currency to another member")
+    .addUserOption((o) => o.setName("user").setDescription("Who to pay").setRequired(true))
+    .addIntegerOption((o) => o.setName("amount").setDescription("Amount to send").setRequired(true).setMinValue(1)),
+
+  new SlashCommandBuilder()
+    .setName("give").setDescription("Admin: give or remove currency from a user")
+    .addUserOption((o) => o.setName("user").setDescription("Target user").setRequired(true))
+    .addIntegerOption((o) => o.setName("amount").setDescription("Amount (negative to remove)").setRequired(true)),
+
+  new SlashCommandBuilder()
+    .setName("gamble").setDescription("Bet your currency on a 50/50 flip")
+    .addIntegerOption((o) => o.setName("amount").setDescription("Amount to gamble").setRequired(true).setMinValue(1)),
+
+  new SlashCommandBuilder()
+    .setName("pet").setDescription("Pet another member and earn a small bonus")
+    .addUserOption((o) => o.setName("user").setDescription("Who to pet").setRequired(true)),
+
+  new SlashCommandBuilder()
+    .setName("snuggle").setDescription("Snuggle another member and earn a warmth bonus")
+    .addUserOption((o) => o.setName("user").setDescription("Who to snuggle").setRequired(true)),
+
+  new SlashCommandBuilder()
+    .setName("richlist").setDescription("View the server currency leaderboard"),
+
+  new SlashCommandBuilder()
+    .setName("shop").setDescription("Browse or manage the server shop")
+    .addSubcommand((s) => s.setName("view").setDescription("Browse available items"))
+    .addSubcommand((s) => s.setName("add").setDescription("Add a new shop item")
+      .addStringOption((o) => o.setName("name").setDescription("Item name").setRequired(true))
+      .addIntegerOption((o) => o.setName("price").setDescription("Price in currency").setRequired(true).setMinValue(1))
+      .addRoleOption((o) => o.setName("role").setDescription("Role to grant on purchase"))
+      .addStringOption((o) => o.setName("description").setDescription("Item description"))
+      .addIntegerOption((o) => o.setName("stock").setDescription("Limited stock (leave blank for unlimited)").setMinValue(1)))
+    .addSubcommand((s) => s.setName("remove").setDescription("Remove a shop item")
+      .addIntegerOption((o) => o.setName("id").setDescription("Item ID").setRequired(true))),
+
+  new SlashCommandBuilder()
+    .setName("buy").setDescription("Buy an item from the shop")
+    .addIntegerOption((o) => o.setName("id").setDescription("Item ID from /shop view").setRequired(true)),
+
+  new SlashCommandBuilder()
+    .setName("drop").setDescription("Drop currency for members to grab")
+    .addIntegerOption((o) => o.setName("amount").setDescription("Amount per winner").setRequired(true).setMinValue(1))
+    .addIntegerOption((o) => o.setName("winners").setDescription("How many winners (default: 1)").setMinValue(1)),
+
+  new SlashCommandBuilder()
+    .setName("autorespond").setDescription("Manage keyword autoresponders")
+    .addSubcommand((s) => s.setName("add").setDescription("Add a trigger/response pair")
+      .addStringOption((o) => o.setName("trigger").setDescription("Keyword or phrase to trigger on").setRequired(true))
+      .addStringOption((o) => o.setName("response").setDescription("Response text").setRequired(true))
+      .addStringOption((o) => o.setName("color").setDescription("Embed hex color (e.g. #ff9ff3)"))
+      .addStringOption((o) => o.setName("title").setDescription("Embed title")))
+    .addSubcommand((s) => s.setName("remove").setDescription("Remove an autoresponder")
+      .addIntegerOption((o) => o.setName("id").setDescription("Autoresponder ID").setRequired(true)))
+    .addSubcommand((s) => s.setName("list").setDescription("List all autoresponders")),
+
+  // ── Giveaways (Giveaway Boat-style) ──
+  new SlashCommandBuilder()
+    .setName("giveaway").setDescription("Manage giveaways")
+    .addSubcommand((s) => s.setName("start").setDescription("Start a new giveaway")
+      .addStringOption((o) => o.setName("prize").setDescription("What are you giving away?").setRequired(true))
+      .addStringOption((o) => o.setName("duration").setDescription("Duration: 10m, 2h, 1d").setRequired(true))
+      .addIntegerOption((o) => o.setName("winners").setDescription("Number of winners (default: 1)").setMinValue(1))
+      .addStringOption((o) => o.setName("description").setDescription("Extra description shown on the card"))
+      .addChannelOption((o) => o.setName("channel").setDescription("Channel to post in (defaults to current)"))
+      .addRoleOption((o) => o.setName("required_role").setDescription("Role required to enter"))
+      .addRoleOption((o) => o.setName("bypass_role").setDescription("Role that bypasses requirements"))
+      .addIntegerOption((o) => o.setName("min_level").setDescription("Minimum XP level required to enter").setMinValue(1))
+      .addIntegerOption((o) => o.setName("min_messages").setDescription("Minimum weekly messages required").setMinValue(1))
+      .addStringOption((o) => o.setName("image_url").setDescription("Image URL to show on the giveaway card")))
+    .addSubcommand((s) => s.setName("end").setDescription("End a giveaway early and roll winners")
+      .addIntegerOption((o) => o.setName("id").setDescription("Giveaway ID").setRequired(true)))
+    .addSubcommand((s) => s.setName("reroll").setDescription("Reroll a winner from an ended giveaway")
+      .addIntegerOption((o) => o.setName("id").setDescription("Giveaway ID").setRequired(true)))
+    .addSubcommand((s) => s.setName("list").setDescription("List active giveaways")),
+
   // ── Logging (Zynrax-style) ──
   new SlashCommandBuilder()
     .setName("logsetup").setDescription("Configure granular log channels")
@@ -393,6 +504,9 @@ async function handleHelp(interaction: ChatInputCommandInteraction): Promise<voi
       { name: "🎫 Tickets", value: "`/ticket setup` — Private support ticket channels" },
       { name: "📝 Applications", value: "`/application create|addquestion|list` • `/application panel post|edit|list` • `/apply`" },
       { name: "📣 Announcements", value: "`/announce #channel [message]` — Fully customizable embeds with ping support" },
+      { name: "🪙 Economy", value: "`/balance` `/daily` `/work` `/pay` `/gamble` `/pet` `/snuggle` `/richlist` `/shop` `/buy` `/drop` `/economy setup`" },
+      { name: "🎉 Giveaways", value: "`/giveaway start|end|reroll|list` — Role/level gating, bypass roles, auto-end timers" },
+      { name: "💬 Autoresponders", value: "`/autorespond add|remove|list` — Keyword-triggered embed responses" },
       { name: "⭐ Leveling", value: "`/rank` `/leaderboard` `/levelrole` `/inactive` `/statrole add|remove|list`" },
       { name: "📊 Stats", value: "`/serverstats` `/statcounter add|remove|list` `/playerstats` `/topchatters` `/topvoice`" },
       { name: "🎥 Creator Alerts", value: "`/youtube add|remove|list` `/twitch add|remove|list`" },
@@ -438,6 +552,8 @@ export async function startBot(): Promise<void> {
   registerCreatorHandlers(client);
   registerVerificationHandlers(client);
   registerAdvancedLoggingHandlers(client);
+  registerEconomyHandlers(client);
+  registerGiveawayHandlers(client);
 
   client.on(Events.ClientReady, async (c) => {
     logger.info({ tag: c.user.tag }, "Discord bot logged in");
@@ -537,6 +653,32 @@ export async function startBot(): Promise<void> {
       if (commandName === "verify" && sub === "setup") return await handleVerifySetup(interaction);
       if (commandName === "verify" && sub === "disable") return await handleVerifyDisable(interaction);
       if (commandName === "antiraid") return await handleAntiRaidSetup(interaction);
+
+      // Economy
+      if (commandName === "economy" && sub === "setup") return await handleEconomySetup(interaction);
+      if (commandName === "balance") return await handleBalance(interaction);
+      if (commandName === "daily") return await handleDaily(interaction);
+      if (commandName === "work") return await handleWork(interaction);
+      if (commandName === "pay") return await handlePay(interaction);
+      if (commandName === "give") return await handleGive(interaction);
+      if (commandName === "gamble") return await handleGamble(interaction);
+      if (commandName === "pet") return await handlePet(interaction);
+      if (commandName === "snuggle") return await handleSnuggle(interaction);
+      if (commandName === "richlist") return await handleRichlist(interaction);
+      if (commandName === "shop" && sub === "view") return await handleShopView(interaction);
+      if (commandName === "shop" && sub === "add") return await handleShopAdd(interaction);
+      if (commandName === "shop" && sub === "remove") return await handleShopRemove(interaction);
+      if (commandName === "buy") return await handleBuy(interaction);
+      if (commandName === "drop") return await handleDrop(interaction);
+      if (commandName === "autorespond" && sub === "add") return await handleAutoresponderAdd(interaction);
+      if (commandName === "autorespond" && sub === "remove") return await handleAutoresponderRemove(interaction);
+      if (commandName === "autorespond" && sub === "list") return await handleAutoresponderList(interaction);
+
+      // Giveaways
+      if (commandName === "giveaway" && sub === "start") return await handleGiveawayStart(interaction, client);
+      if (commandName === "giveaway" && sub === "end") return await handleGiveawayEnd(interaction, client);
+      if (commandName === "giveaway" && sub === "reroll") return await handleGiveawayReroll(interaction, client);
+      if (commandName === "giveaway" && sub === "list") return await handleGiveawayList(interaction);
 
       // Logging
       if (commandName === "logsetup") return await handleLogSetup(interaction);
