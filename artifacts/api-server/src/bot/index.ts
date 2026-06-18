@@ -11,219 +11,303 @@ import {
   Colors,
 } from "discord.js";
 import { logger } from "../lib/logger.js";
-import { registerModerationHandlers, handleBan, handleKick, handleMute, handleUnmute, handleWarn, handlePurge, handleSetLog, handleAddCommand, handleDelCommand, handleAutomodAdd, handleAutomodRemove, handleModLogs } from "./modules/moderation.js";
-import { registerPokemonHandlers, handleCatch, handlePokemonCollection, handlePokedex, handlePokemonBattle } from "./modules/pokemon.js";
-import { handleBackupCreate, handleBackupList, handleBackupLoad, handleBackupDelete } from "./modules/backup.js";
-import { registerEventHandlers, handleEventCreate, handleEventList, handleEventDelete } from "./modules/events.js";
-import { registerVoiceHandlers, handleVoiceMasterSetup } from "./modules/voice.js";
-import { registerTicketHandlers, handleTicketSetup } from "./modules/tickets.js";
-import { registerApplicationHandlers, handleApplicationCreate, handleApplicationAddQuestion, handleApply, handleApplicationList } from "./modules/applications.js";
+
+// Moderation
+import {
+  registerModerationHandlers,
+  handleBan, handleKick, handleMute, handleUnmute, handleWarn,
+  handlePurge, handleSetLog, handleAddCommand, handleDelCommand,
+  handleAutomodAdd, handleAutomodRemove, handleModLogs,
+} from "./modules/moderation.js";
+
+// Pokemon
+import {
+  registerPokemonHandlers,
+  handleCatch, handlePokemonCollection, handlePokedex, handlePokemonBattle,
+} from "./modules/pokemon.js";
+
+// Backups
+import {
+  handleBackupCreate, handleBackupList, handleBackupLoad, handleBackupDelete,
+} from "./modules/backup.js";
+
+// Events
+import {
+  registerEventHandlers,
+  handleEventCreate, handleEventList, handleEventDelete,
+} from "./modules/events.js";
+
+// Voice
+import {
+  registerVoiceHandlers, handleVoiceMasterSetup,
+} from "./modules/voice.js";
+
+// Tickets
+import {
+  registerTicketHandlers, handleTicketSetup,
+} from "./modules/tickets.js";
+
+// Applications
+import {
+  registerApplicationHandlers,
+  handleApplicationCreate, handleApplicationAddQuestion,
+  handleApply, handleApplicationList,
+} from "./modules/applications.js";
+
+// Leveling
+import {
+  registerLevelingHandlers,
+  handleRank, handleLeaderboard, handleLevelRoleAdd, handleLevelRoleRemove,
+  handleLevelRoleList, handleInactive, handleStatroleAdd, handleStatroleRemove,
+} from "./modules/leveling.js";
+
+// Stats
+import {
+  registerStatsHandlers,
+  handleStatCounterAdd, handleStatCounterRemove, handleStatCounterList,
+  handleServerStats,
+} from "./modules/stats.js";
+
+// Creator
+import {
+  registerCreatorHandlers,
+  handleYoutubeAdd, handleYoutubeRemove, handleYoutubeList,
+  handleTwitchAdd, handleTwitchRemove, handleTwitchList,
+} from "./modules/creator.js";
+
+// Verification + Anti-Raid
+import {
+  registerVerificationHandlers,
+  handleVerifySetup, handleVerifyDisable, handleAntiRaidSetup,
+} from "./modules/verification.js";
 
 const commands = [
   // ── Moderation ──
   new SlashCommandBuilder()
-    .setName("ban")
-    .setDescription("Ban a member from the server")
+    .setName("ban").setDescription("Ban a member")
     .addUserOption((o) => o.setName("user").setDescription("Member to ban").setRequired(true))
-    .addStringOption((o) => o.setName("reason").setDescription("Reason for the ban")),
-
-  new SlashCommandBuilder()
-    .setName("kick")
-    .setDescription("Kick a member from the server")
-    .addUserOption((o) => o.setName("user").setDescription("Member to kick").setRequired(true))
-    .addStringOption((o) => o.setName("reason").setDescription("Reason for the kick")),
-
-  new SlashCommandBuilder()
-    .setName("mute")
-    .setDescription("Timeout a member")
-    .addUserOption((o) => o.setName("user").setDescription("Member to mute").setRequired(true))
-    .addIntegerOption((o) => o.setName("duration").setDescription("Duration in minutes (default: 10)").setMinValue(1).setMaxValue(40320))
     .addStringOption((o) => o.setName("reason").setDescription("Reason")),
 
   new SlashCommandBuilder()
-    .setName("unmute")
-    .setDescription("Remove timeout from a member")
+    .setName("kick").setDescription("Kick a member")
+    .addUserOption((o) => o.setName("user").setDescription("Member to kick").setRequired(true))
+    .addStringOption((o) => o.setName("reason").setDescription("Reason")),
+
+  new SlashCommandBuilder()
+    .setName("mute").setDescription("Timeout a member")
+    .addUserOption((o) => o.setName("user").setDescription("Member to mute").setRequired(true))
+    .addIntegerOption((o) => o.setName("duration").setDescription("Duration in minutes").setMinValue(1).setMaxValue(40320))
+    .addStringOption((o) => o.setName("reason").setDescription("Reason")),
+
+  new SlashCommandBuilder()
+    .setName("unmute").setDescription("Remove timeout from a member")
     .addUserOption((o) => o.setName("user").setDescription("Member to unmute").setRequired(true)),
 
   new SlashCommandBuilder()
-    .setName("warn")
-    .setDescription("Warn a member")
+    .setName("warn").setDescription("Warn a member")
     .addUserOption((o) => o.setName("user").setDescription("Member to warn").setRequired(true))
     .addStringOption((o) => o.setName("reason").setDescription("Reason").setRequired(true)),
 
   new SlashCommandBuilder()
-    .setName("purge")
-    .setDescription("Bulk delete messages")
-    .addIntegerOption((o) => o.setName("amount").setDescription("Number of messages to delete (1-100)").setRequired(true).setMinValue(1).setMaxValue(100)),
+    .setName("purge").setDescription("Bulk delete messages")
+    .addIntegerOption((o) => o.setName("amount").setDescription("Number to delete (1-100)").setRequired(true).setMinValue(1).setMaxValue(100)),
 
   new SlashCommandBuilder()
-    .setName("modlogs")
-    .setDescription("View moderation history for a user")
-    .addUserOption((o) => o.setName("user").setDescription("User to look up").setRequired(true)),
+    .setName("modlogs").setDescription("View mod history for a user")
+    .addUserOption((o) => o.setName("user").setDescription("User").setRequired(true)),
 
   new SlashCommandBuilder()
-    .setName("setlog")
-    .setDescription("Set the channel for moderation and audit logs")
+    .setName("setlog").setDescription("Set the mod/audit log channel")
     .addChannelOption((o) => o.setName("channel").setDescription("Log channel").setRequired(true)),
 
   new SlashCommandBuilder()
-    .setName("addcommand")
-    .setDescription("Add a custom text command")
+    .setName("addcommand").setDescription("Add a custom text command")
     .addStringOption((o) => o.setName("name").setDescription("Command name (without !)").setRequired(true))
     .addStringOption((o) => o.setName("response").setDescription("Bot response").setRequired(true)),
 
   new SlashCommandBuilder()
-    .setName("delcommand")
-    .setDescription("Delete a custom command")
+    .setName("delcommand").setDescription("Delete a custom command")
     .addStringOption((o) => o.setName("name").setDescription("Command name").setRequired(true)),
 
   new SlashCommandBuilder()
-    .setName("automod")
-    .setDescription("Manage automod word filters")
-    .addSubcommand((s) =>
-      s.setName("add").setDescription("Add a blocked word")
-        .addStringOption((o) => o.setName("word").setDescription("Word to block").setRequired(true)),
-    )
-    .addSubcommand((s) =>
-      s.setName("remove").setDescription("Remove a blocked word")
-        .addStringOption((o) => o.setName("word").setDescription("Word to unblock").setRequired(true)),
-    ),
+    .setName("automod").setDescription("Manage automod word filters")
+    .addSubcommand((s) => s.setName("add").setDescription("Add a blocked word")
+      .addStringOption((o) => o.setName("word").setDescription("Word to block").setRequired(true)))
+    .addSubcommand((s) => s.setName("remove").setDescription("Remove a blocked word")
+      .addStringOption((o) => o.setName("word").setDescription("Word to unblock").setRequired(true))),
 
   // ── Pokemon ──
   new SlashCommandBuilder()
-    .setName("catch")
-    .setDescription("Try to catch the wild Pokemon in this channel")
+    .setName("catch").setDescription("Catch the wild Pokemon in this channel")
     .addStringOption((o) => o.setName("pokemon").setDescription("Pokemon name").setRequired(true)),
 
   new SlashCommandBuilder()
-    .setName("pokemon")
-    .setDescription("View a user's Pokemon collection")
+    .setName("pokemon").setDescription("View a user's Pokemon collection")
     .addUserOption((o) => o.setName("user").setDescription("User to view (defaults to you)")),
 
   new SlashCommandBuilder()
-    .setName("pokedex")
-    .setDescription("Look up a Pokemon")
+    .setName("pokedex").setDescription("Look up a Pokemon")
     .addStringOption((o) => o.setName("pokemon").setDescription("Pokemon name").setRequired(true)),
 
   new SlashCommandBuilder()
-    .setName("battle")
-    .setDescription("Battle another user's Pokemon")
+    .setName("battle").setDescription("Battle another user's Pokemon")
     .addUserOption((o) => o.setName("user").setDescription("User to battle").setRequired(true)),
 
   // ── Backups ──
   new SlashCommandBuilder()
-    .setName("backup")
-    .setDescription("Manage server backups")
-    .addSubcommand((s) =>
-      s.setName("create").setDescription("Create a server snapshot")
-        .addStringOption((o) => o.setName("name").setDescription("Backup name").setRequired(true)),
-    )
+    .setName("backup").setDescription("Manage server backups")
+    .addSubcommand((s) => s.setName("create").setDescription("Create a snapshot")
+      .addStringOption((o) => o.setName("name").setDescription("Backup name").setRequired(true)))
     .addSubcommand((s) => s.setName("list").setDescription("List all backups"))
-    .addSubcommand((s) =>
-      s.setName("load").setDescription("Restore a backup")
-        .addIntegerOption((o) => o.setName("id").setDescription("Backup ID").setRequired(true)),
-    )
-    .addSubcommand((s) =>
-      s.setName("delete").setDescription("Delete a backup")
-        .addIntegerOption((o) => o.setName("id").setDescription("Backup ID").setRequired(true)),
-    ),
+    .addSubcommand((s) => s.setName("load").setDescription("Restore a backup")
+      .addIntegerOption((o) => o.setName("id").setDescription("Backup ID").setRequired(true)))
+    .addSubcommand((s) => s.setName("delete").setDescription("Delete a backup")
+      .addIntegerOption((o) => o.setName("id").setDescription("Backup ID").setRequired(true))),
 
   // ── Events ──
   new SlashCommandBuilder()
-    .setName("event")
-    .setDescription("Manage server events")
-    .addSubcommand((s) =>
-      s.setName("create").setDescription("Schedule a new event")
-        .addStringOption((o) => o.setName("title").setDescription("Event title").setRequired(true))
-        .addStringOption((o) => o.setName("date").setDescription("Date (YYYY-MM-DD)").setRequired(true))
-        .addStringOption((o) => o.setName("time").setDescription("Time (HH:MM, 24h)").setRequired(true))
-        .addStringOption((o) => o.setName("description").setDescription("Event description")),
-    )
+    .setName("event").setDescription("Manage server events")
+    .addSubcommand((s) => s.setName("create").setDescription("Schedule a new event")
+      .addStringOption((o) => o.setName("title").setDescription("Event title").setRequired(true))
+      .addStringOption((o) => o.setName("date").setDescription("Date (YYYY-MM-DD)").setRequired(true))
+      .addStringOption((o) => o.setName("time").setDescription("Time (HH:MM, 24h)").setRequired(true))
+      .addStringOption((o) => o.setName("description").setDescription("Event description")))
     .addSubcommand((s) => s.setName("list").setDescription("List upcoming events"))
-    .addSubcommand((s) =>
-      s.setName("delete").setDescription("Delete an event")
-        .addIntegerOption((o) => o.setName("id").setDescription("Event ID").setRequired(true)),
-    ),
+    .addSubcommand((s) => s.setName("delete").setDescription("Delete an event")
+      .addIntegerOption((o) => o.setName("id").setDescription("Event ID").setRequired(true))),
 
   // ── Voice ──
   new SlashCommandBuilder()
-    .setName("voicemaster")
-    .setDescription("Set up temporary voice channels")
-    .addSubcommand((s) =>
-      s.setName("setup").setDescription("Set the Join-to-Create trigger channel")
-        .addChannelOption((o) => o.setName("channel").setDescription("The trigger voice channel").setRequired(true)),
-    ),
+    .setName("voicemaster").setDescription("Set up temporary voice channels")
+    .addSubcommand((s) => s.setName("setup").setDescription("Set the Join-to-Create channel")
+      .addChannelOption((o) => o.setName("channel").setDescription("Trigger voice channel").setRequired(true))),
 
   // ── Tickets ──
   new SlashCommandBuilder()
-    .setName("ticket")
-    .setDescription("Manage the support ticket system")
-    .addSubcommand((s) =>
-      s.setName("setup").setDescription("Create the ticket support panel")
-        .addChannelOption((o) => o.setName("channel").setDescription("Channel to post the panel in").setRequired(true))
-        .addRoleOption((o) => o.setName("support_role").setDescription("Role that can see all tickets")),
-    ),
+    .setName("ticket").setDescription("Manage the support ticket system")
+    .addSubcommand((s) => s.setName("setup").setDescription("Create the ticket panel")
+      .addChannelOption((o) => o.setName("channel").setDescription("Channel for the panel").setRequired(true))
+      .addRoleOption((o) => o.setName("support_role").setDescription("Role that sees all tickets"))),
 
   // ── Applications ──
   new SlashCommandBuilder()
-    .setName("application")
-    .setDescription("Manage application forms")
-    .addSubcommand((s) =>
-      s.setName("create").setDescription("Create a new application form")
-        .addStringOption((o) => o.setName("name").setDescription("Form name (e.g. Staff Application)").setRequired(true))
-        .addChannelOption((o) => o.setName("review_channel").setDescription("Channel where submissions are sent")),
-    )
-    .addSubcommand((s) =>
-      s.setName("addquestion").setDescription("Add a question to a form")
-        .addStringOption((o) => o.setName("form").setDescription("Form name").setRequired(true))
-        .addStringOption((o) => o.setName("question").setDescription("The question to ask").setRequired(true)),
-    )
+    .setName("application").setDescription("Manage application forms")
+    .addSubcommand((s) => s.setName("create").setDescription("Create an application form")
+      .addStringOption((o) => o.setName("name").setDescription("Form name").setRequired(true))
+      .addChannelOption((o) => o.setName("review_channel").setDescription("Where submissions are sent")))
+    .addSubcommand((s) => s.setName("addquestion").setDescription("Add a question to a form")
+      .addStringOption((o) => o.setName("form").setDescription("Form name").setRequired(true))
+      .addStringOption((o) => o.setName("question").setDescription("Question to ask").setRequired(true)))
     .addSubcommand((s) => s.setName("list").setDescription("List all application forms")),
 
   new SlashCommandBuilder()
-    .setName("apply")
-    .setDescription("Submit an application")
+    .setName("apply").setDescription("Submit an application via DM")
     .addStringOption((o) => o.setName("form").setDescription("Form name").setRequired(true)),
+
+  // ── Leveling (Arcane) ──
+  new SlashCommandBuilder()
+    .setName("rank").setDescription("View your XP rank")
+    .addUserOption((o) => o.setName("user").setDescription("User to look up (defaults to you)")),
+
+  new SlashCommandBuilder()
+    .setName("leaderboard").setDescription("View the server XP leaderboard"),
+
+  new SlashCommandBuilder()
+    .setName("levelrole").setDescription("Manage level reward roles")
+    .addSubcommand((s) => s.setName("add").setDescription("Assign a role when a level is reached")
+      .addIntegerOption((o) => o.setName("level").setDescription("Required level").setRequired(true))
+      .addRoleOption((o) => o.setName("role").setDescription("Role to assign").setRequired(true)))
+    .addSubcommand((s) => s.setName("remove").setDescription("Remove a level role")
+      .addIntegerOption((o) => o.setName("level").setDescription("Level to remove").setRequired(true)))
+    .addSubcommand((s) => s.setName("list").setDescription("List all level roles")),
+
+  new SlashCommandBuilder()
+    .setName("inactive").setDescription("List members with no XP activity")
+    .addIntegerOption((o) => o.setName("days").setDescription("Days of inactivity (default: 30)").setMinValue(1)),
+
+  new SlashCommandBuilder()
+    .setName("statrole").setDescription("Manage auto-roles based on weekly activity")
+    .addSubcommand((s) => s.setName("add").setDescription("Award a role for weekly message threshold")
+      .addRoleOption((o) => o.setName("role").setDescription("Role to award").setRequired(true))
+      .addIntegerOption((o) => o.setName("weekly_messages").setDescription("Messages per week required").setRequired(true)))
+    .addSubcommand((s) => s.setName("remove").setDescription("Remove a statrole")
+      .addRoleOption((o) => o.setName("role").setDescription("Role to remove").setRequired(true))),
+
+  // ── Stats (ServerStats) ──
+  new SlashCommandBuilder()
+    .setName("serverstats").setDescription("View live server statistics"),
+
+  new SlashCommandBuilder()
+    .setName("statcounter").setDescription("Manage live sidebar stat counters")
+    .addSubcommand((s) => s.setName("add").setDescription("Add a live stat counter")
+      .addStringOption((o) => o.setName("type").setDescription("members | humans | bots | channels | roles").setRequired(true))
+      .addChannelOption((o) => o.setName("category").setDescription("Category to place it in")))
+    .addSubcommand((s) => s.setName("remove").setDescription("Remove a stat counter")
+      .addStringOption((o) => o.setName("channel_id").setDescription("Channel ID to remove").setRequired(true)))
+    .addSubcommand((s) => s.setName("list").setDescription("List all stat counters")),
+
+  // ── Creator (R.O.T.I.) ──
+  new SlashCommandBuilder()
+    .setName("youtube").setDescription("Watch a YouTube channel for new uploads")
+    .addSubcommand((s) => s.setName("add").setDescription("Subscribe to a channel")
+      .addStringOption((o) => o.setName("channel_id").setDescription("YouTube channel ID").setRequired(true))
+      .addChannelOption((o) => o.setName("notif_channel").setDescription("Where to post notifications").setRequired(true)))
+    .addSubcommand((s) => s.setName("remove").setDescription("Remove a subscription")
+      .addIntegerOption((o) => o.setName("id").setDescription("Subscription ID").setRequired(true)))
+    .addSubcommand((s) => s.setName("list").setDescription("List YouTube subscriptions")),
+
+  new SlashCommandBuilder()
+    .setName("twitch").setDescription("Watch a Twitch streamer for go-live alerts")
+    .addSubcommand((s) => s.setName("add").setDescription("Subscribe to a streamer")
+      .addStringOption((o) => o.setName("username").setDescription("Twitch username").setRequired(true))
+      .addChannelOption((o) => o.setName("notif_channel").setDescription("Where to post alerts").setRequired(true)))
+    .addSubcommand((s) => s.setName("remove").setDescription("Remove a subscription")
+      .addIntegerOption((o) => o.setName("id").setDescription("Subscription ID").setRequired(true)))
+    .addSubcommand((s) => s.setName("list").setDescription("List Twitch subscriptions")),
+
+  // ── Verification ──
+  new SlashCommandBuilder()
+    .setName("verify").setDescription("Manage the member verification gate")
+    .addSubcommand((s) => s.setName("setup").setDescription("Enable and configure verification")
+      .addChannelOption((o) => o.setName("channel").setDescription("Channel where users verify").setRequired(true))
+      .addRoleOption((o) => o.setName("verified_role").setDescription("Role granted on pass").setRequired(true))
+      .addRoleOption((o) => o.setName("unverified_role").setDescription("Role for pending members"))
+      .addIntegerOption((o) => o.setName("min_age_days").setDescription("Minimum account age in days (0 = disabled)")))
+    .addSubcommand((s) => s.setName("disable").setDescription("Disable verification")),
+
+  // ── Anti-Raid ──
+  new SlashCommandBuilder()
+    .setName("antiraid").setDescription("Manage anti-raid protection")
+    .addSubcommand((s) => s.setName("enable").setDescription("Enable anti-raid"))
+    .addSubcommand((s) => s.setName("disable").setDescription("Disable anti-raid"))
+    .addSubcommand((s) => s.setName("config").setDescription("Configure anti-raid thresholds")
+      .addIntegerOption((o) => o.setName("threshold").setDescription("Joins that trigger raid mode").setMinValue(3))
+      .addIntegerOption((o) => o.setName("window_seconds").setDescription("Time window in seconds").setMinValue(5))
+      .addStringOption((o) => o.setName("action").setDescription("kick | ban | lockdown"))
+      .addChannelOption((o) => o.setName("alert_channel").setDescription("Channel for raid alerts"))),
 
   // ── Help ──
   new SlashCommandBuilder()
-    .setName("help")
-    .setDescription("Show all available commands"),
+    .setName("help").setDescription("Show all available commands"),
 ];
 
 async function handleHelp(interaction: ChatInputCommandInteraction): Promise<void> {
   const embed = new EmbedBuilder()
     .setColor(Colors.Blurple)
-    .setTitle("Bot Commands")
+    .setTitle("All-in-One Bot — Commands")
     .addFields(
-      {
-        name: "🛡️ Moderation",
-        value: "`/ban` `/kick` `/mute` `/unmute` `/warn` `/purge` `/modlogs` `/setlog` `/addcommand` `/delcommand` `/automod add|remove`",
-      },
-      {
-        name: "🎮 Pokemon",
-        value: "`/catch` `/pokemon` `/pokedex` `/battle`\nPokemon spawn randomly when members chat!",
-      },
-      {
-        name: "💾 Backups",
-        value: "`/backup create|list|load|delete`",
-      },
-      {
-        name: "📅 Events",
-        value: "`/event create|list|delete`",
-      },
-      {
-        name: "🔊 Voice",
-        value: "`/voicemaster setup` — Auto-creates private voice rooms",
-      },
-      {
-        name: "🎫 Tickets",
-        value: "`/ticket setup` — Creates a support ticket panel",
-      },
-      {
-        name: "📝 Applications",
-        value: "`/application create|addquestion|list`\n`/apply [form]` — Submit via DM",
-      },
+      { name: "🛡️ Moderation", value: "`/ban` `/kick` `/mute` `/unmute` `/warn` `/purge` `/modlogs` `/setlog` `/addcommand` `/delcommand` `/automod`" },
+      { name: "🎮 Pokemon", value: "`/catch` `/pokemon` `/pokedex` `/battle` — Pokemon spawn randomly while chatting!" },
+      { name: "💾 Backups", value: "`/backup create|list|load|delete`" },
+      { name: "📅 Events", value: "`/event create|list|delete` — RSVP buttons auto-posted" },
+      { name: "🔊 Voice", value: "`/voicemaster setup` — Auto temp channels on join" },
+      { name: "🎫 Tickets", value: "`/ticket setup` — Private support ticket channels" },
+      { name: "📝 Applications", value: "`/application create|addquestion|list` / `/apply [form]`" },
+      { name: "⭐ Leveling", value: "`/rank` `/leaderboard` `/levelrole` `/inactive` `/statrole`" },
+      { name: "📊 Stats", value: "`/serverstats` `/statcounter add|remove|list`" },
+      { name: "🎥 Creator Alerts", value: "`/youtube add|remove|list` `/twitch add|remove|list`" },
+      { name: "🔒 Verification", value: "`/verify setup|disable` — CAPTCHA gate for new members" },
+      { name: "🚨 Anti-Raid", value: "`/antiraid enable|disable|config` — Auto-kick mass-joins" },
     )
     .setFooter({ text: "All-in-One Discord Bot" });
   await interaction.reply({ embeds: [embed], ephemeral: true });
@@ -249,16 +333,20 @@ export async function startBot(): Promise<void> {
     partials: [Partials.Channel, Partials.Message, Partials.User],
   });
 
+  // Register all event handlers
   registerModerationHandlers(client);
   registerPokemonHandlers(client);
   registerEventHandlers(client);
   registerVoiceHandlers(client);
   registerTicketHandlers(client);
   registerApplicationHandlers(client);
+  registerLevelingHandlers(client);
+  registerStatsHandlers(client);
+  registerCreatorHandlers(client);
+  registerVerificationHandlers(client);
 
   client.on(Events.ClientReady, async (c) => {
     logger.info({ tag: c.user.tag }, "Discord bot logged in");
-
     const rest = new REST().setToken(token);
     try {
       await rest.put(Routes.applicationCommands(c.user.id), {
@@ -276,6 +364,7 @@ export async function startBot(): Promise<void> {
     const sub = interaction.options.getSubcommand(false);
 
     try {
+      // Moderation
       if (commandName === "ban") return await handleBan(interaction);
       if (commandName === "kick") return await handleKick(interaction);
       if (commandName === "mute") return await handleMute(interaction);
@@ -289,33 +378,69 @@ export async function startBot(): Promise<void> {
       if (commandName === "automod" && sub === "add") return await handleAutomodAdd(interaction);
       if (commandName === "automod" && sub === "remove") return await handleAutomodRemove(interaction);
 
+      // Pokemon
       if (commandName === "catch") return await handleCatch(interaction);
       if (commandName === "pokemon") return await handlePokemonCollection(interaction);
       if (commandName === "pokedex") return await handlePokedex(interaction);
       if (commandName === "battle") return await handlePokemonBattle(interaction);
 
+      // Backups
       if (commandName === "backup" && sub === "create") return await handleBackupCreate(interaction);
       if (commandName === "backup" && sub === "list") return await handleBackupList(interaction);
       if (commandName === "backup" && sub === "load") return await handleBackupLoad(interaction);
       if (commandName === "backup" && sub === "delete") return await handleBackupDelete(interaction);
 
+      // Events
       if (commandName === "event" && sub === "create") return await handleEventCreate(interaction);
       if (commandName === "event" && sub === "list") return await handleEventList(interaction);
       if (commandName === "event" && sub === "delete") return await handleEventDelete(interaction);
 
+      // Voice
       if (commandName === "voicemaster" && sub === "setup") return await handleVoiceMasterSetup(interaction);
 
+      // Tickets
       if (commandName === "ticket" && sub === "setup") return await handleTicketSetup(interaction);
 
+      // Applications
       if (commandName === "application" && sub === "create") return await handleApplicationCreate(interaction);
       if (commandName === "application" && sub === "addquestion") return await handleApplicationAddQuestion(interaction);
       if (commandName === "application" && sub === "list") return await handleApplicationList(interaction);
       if (commandName === "apply") return await handleApply(interaction);
 
+      // Leveling
+      if (commandName === "rank") return await handleRank(interaction);
+      if (commandName === "leaderboard") return await handleLeaderboard(interaction);
+      if (commandName === "levelrole" && sub === "add") return await handleLevelRoleAdd(interaction);
+      if (commandName === "levelrole" && sub === "remove") return await handleLevelRoleRemove(interaction);
+      if (commandName === "levelrole" && sub === "list") return await handleLevelRoleList(interaction);
+      if (commandName === "inactive") return await handleInactive(interaction);
+      if (commandName === "statrole" && sub === "add") return await handleStatroleAdd(interaction);
+      if (commandName === "statrole" && sub === "remove") return await handleStatroleRemove(interaction);
+
+      // Stats
+      if (commandName === "serverstats") return await handleServerStats(interaction);
+      if (commandName === "statcounter" && sub === "add") return await handleStatCounterAdd(interaction);
+      if (commandName === "statcounter" && sub === "remove") return await handleStatCounterRemove(interaction);
+      if (commandName === "statcounter" && sub === "list") return await handleStatCounterList(interaction);
+
+      // Creator
+      if (commandName === "youtube" && sub === "add") return await handleYoutubeAdd(interaction);
+      if (commandName === "youtube" && sub === "remove") return await handleYoutubeRemove(interaction);
+      if (commandName === "youtube" && sub === "list") return await handleYoutubeList(interaction);
+      if (commandName === "twitch" && sub === "add") return await handleTwitchAdd(interaction);
+      if (commandName === "twitch" && sub === "remove") return await handleTwitchRemove(interaction);
+      if (commandName === "twitch" && sub === "list") return await handleTwitchList(interaction);
+
+      // Verification & Anti-Raid
+      if (commandName === "verify" && sub === "setup") return await handleVerifySetup(interaction);
+      if (commandName === "verify" && sub === "disable") return await handleVerifyDisable(interaction);
+      if (commandName === "antiraid") return await handleAntiRaidSetup(interaction);
+
+      // Help
       if (commandName === "help") return await handleHelp(interaction);
     } catch (err) {
       logger.error({ err, commandName }, "Command handler error");
-      const msg = { content: "An error occurred while running this command.", ephemeral: true };
+      const msg = { content: "An error occurred running this command.", ephemeral: true };
       if (interaction.replied || interaction.deferred) {
         await interaction.followUp(msg).catch(() => null);
       } else {
