@@ -18,3 +18,4 @@ export * from "./welcome";
 export * from "./invite_tracking";
 export * from "./ticket_categories";
 export * from "./misc";
+export * from "./dashboard_stats";

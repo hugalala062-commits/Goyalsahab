@@ -107,6 +107,12 @@ import {
   handleGiveawayStart, handleGiveawayEnd, handleGiveawayReroll, handleGiveawayList,
 } from "./modules/giveaway.js";
 
+// TTS
+import { handleTtsSay, handleTtsStop } from "./modules/tts.js";
+
+// Stats tracker (passive event listeners)
+import { registerStatsTrackerHandlers } from "./modules/stats_tracker.js";
+
 // Welcome / Farewell (Carl-bot style)
 import {
   registerWelcomeHandlers,
@@ -622,6 +628,24 @@ const commands = [
     .setName("nqn").setDescription("Toggle NQN-style external emoji replacement for this server")
     .addBooleanOption((o) => o.setName("enabled").setDescription("Enable or disable").setRequired(true)),
 
+  // ── TTS ──
+  new SlashCommandBuilder()
+    .setName("tts").setDescription("Text-to-speech in your current voice channel")
+    .addSubcommand((s) => s.setName("say").setDescription("Read a message aloud in VC")
+      .addStringOption((o) => o.setName("message").setDescription("Text to speak (max 200 chars)").setRequired(true).setMaxLength(200))
+      .addStringOption((o) => o.setName("lang").setDescription("Language code (default: en)").addChoices(
+        { name: "English", value: "en" },
+        { name: "Spanish", value: "es" },
+        { name: "French", value: "fr" },
+        { name: "German", value: "de" },
+        { name: "Japanese", value: "ja" },
+        { name: "Korean", value: "ko" },
+        { name: "Portuguese", value: "pt" },
+        { name: "Russian", value: "ru" },
+        { name: "Chinese", value: "zh" },
+      )))
+    .addSubcommand((s) => s.setName("stop").setDescription("Stop TTS and disconnect bot from VC")),
+
   // ── Logging (Zynrax-style) ──
   new SlashCommandBuilder()
     .setName("logsetup").setDescription("Configure granular log channels")
@@ -666,6 +690,7 @@ async function handleHelp(interaction: ChatInputCommandInteraction): Promise<voi
       { name: "🔗 Invite Tracking", value: "`/invites [@user]` `/inviteleaderboard` — tracks who invited whom" },
       { name: "📸 Media-only", value: "`/mediaonly add|remove` — restrict channels to images/links only" },
       { name: "🎭 NQN Emojis", value: "`/nqn enable:true/false` — use `:emoji_name:` to post external/animated emojis via webhook + paste links to get message previews" },
+      { name: "🔈 TTS", value: "`/tts say [message]` — reads text aloud in your VC (supports 9 languages) • `/tts stop` — disconnect" },
       { name: "⭐ Leveling", value: "`/rank` `/leaderboard` `/levelrole` `/inactive` `/statrole add|remove|list`" },
       { name: "📊 Stats", value: "`/serverstats` `/statcounter add|remove|list` `/playerstats` `/topchatters` `/topvoice`" },
       { name: "🎥 Creator Alerts", value: "`/youtube add|remove|list` `/twitch add|remove|list`" },
@@ -717,6 +742,7 @@ export async function startBot(): Promise<void> {
   registerInviteHandlers(client);
   registerMediaNqnHandlers(client);
   registerEmbedBuilderHandlers(client);
+  registerStatsTrackerHandlers(client);
 
   client.on(Events.ClientReady, async (c) => {
     logger.info({ tag: c.user.tag }, "Discord bot logged in");
@@ -881,6 +907,10 @@ export async function startBot(): Promise<void> {
       if (commandName === "mediaonly" && sub === "add") return await handleMediaOnlyAdd(interaction);
       if (commandName === "mediaonly" && sub === "remove") return await handleMediaOnlyRemove(interaction);
       if (commandName === "nqn") return await handleNqnToggle(interaction);
+
+      // TTS
+      if (commandName === "tts" && sub === "say") return await handleTtsSay(interaction);
+      if (commandName === "tts" && sub === "stop") return await handleTtsStop(interaction);
 
       // Logging
       if (commandName === "logsetup") return await handleLogSetup(interaction);

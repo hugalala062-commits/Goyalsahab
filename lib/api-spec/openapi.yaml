@@ -10,13 +10,14 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: stats
+    description: Server statistics and analytics
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +25,190 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /stats/overview/{guildId}:
+    get:
+      operationId: getStatsOverview
+      tags: [stats]
+      summary: Server overview stats (30d)
+      parameters:
+        - name: guildId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Overview stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatsOverview"
+
+  /stats/messages/daily/{guildId}:
+    get:
+      operationId: getMessagesByDay
+      tags: [stats]
+      summary: Messages per day
+      parameters:
+        - name: guildId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: days
+          in: query
+          schema:
+            type: integer
+            default: 30
+      responses:
+        "200":
+          description: Daily message counts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DailyMessages"
+
+  /stats/messages/channels/{guildId}:
+    get:
+      operationId: getTopChannels
+      tags: [stats]
+      summary: Top channels by message count
+      parameters:
+        - name: guildId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 10
+        - name: days
+          in: query
+          schema:
+            type: integer
+            default: 30
+      responses:
+        "200":
+          description: Channel leaderboard
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ChannelStat"
+
+  /stats/messages/users/{guildId}:
+    get:
+      operationId: getTopChatters
+      tags: [stats]
+      summary: Top users by message count
+      parameters:
+        - name: guildId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 10
+        - name: days
+          in: query
+          schema:
+            type: integer
+            default: 30
+      responses:
+        "200":
+          description: User chatter leaderboard
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/UserStat"
+
+  /stats/voice/{guildId}:
+    get:
+      operationId: getVoiceLeaderboard
+      tags: [stats]
+      summary: Voice time leaderboard
+      parameters:
+        - name: guildId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 10
+      responses:
+        "200":
+          description: Voice leaderboard
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/VoiceStat"
+
+  /stats/members/growth/{guildId}:
+    get:
+      operationId: getMemberGrowth
+      tags: [stats]
+      summary: Member join/leave per day
+      parameters:
+        - name: guildId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: days
+          in: query
+          schema:
+            type: integer
+            default: 30
+      responses:
+        "200":
+          description: Member growth
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MemberGrowth"
+
+  /stats/user/{guildId}/{userId}:
+    get:
+      operationId: getUserStats
+      tags: [stats]
+      summary: Per-user stats
+      parameters:
+        - name: guildId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: User stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserDetailStats"
+
 components:
   schemas:
     HealthStatus:
@@ -33,4 +218,79 @@ components:
           type: string
       required:
         - status
+
+    StatsOverview:
+      type: object
+      properties:
+        messages30d:
+          type: number
+        voiceMinutesTotal:
+          type: number
+        joins30d:
+          type: number
+        leaves30d:
+          type: number
+      required: [messages30d, voiceMinutesTotal, joins30d, leaves30d]
+
+    DailyMessages:
+      type: object
+      properties:
+        date:
+          type: string
+        messages:
+          type: number
+      required: [date, messages]
+
+    ChannelStat:
+      type: object
+      properties:
+        channelId:
+          type: string
+        messages:
+          type: number
+      required: [channelId, messages]
+
+    UserStat:
+      type: object
+      properties:
+        userId:
+          type: string
+        messages:
+          type: number
+      required: [userId, messages]
+
+    VoiceStat:
+      type: object
+      properties:
+        userId:
+          type: string
+        minutes:
+          type: number
+      required: [userId, minutes]
+
+    MemberGrowth:
+      type: object
+      properties:
+        date:
+          type: string
+        joins:
+          type: number
+        leaves:
+          type: number
+      required: [date, joins, leaves]
+
+    UserDetailStats:
+      type: object
+      properties:
+        userId:
+          type: string
+        totalMessages:
+          type: number
+        totalVoiceMinutes:
+          type: number
+        msgPerDay:
+          type: array
+          items:
+            $ref: "#/components/schemas/DailyMessages"
+      required: [userId, totalMessages, totalVoiceMinutes, msgPerDay]
 

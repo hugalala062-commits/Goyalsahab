@@ -69,8 +69,10 @@ catalog:
 autoInstallPeers: false
 
 onlyBuiltDependencies:
+  - '@discordjs/opus'
   - '@swc/core'
   - esbuild
+  - ffmpeg-static
   - msw
   - unrs-resolver
 
