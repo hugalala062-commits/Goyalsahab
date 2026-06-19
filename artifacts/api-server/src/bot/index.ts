@@ -107,6 +107,45 @@ import {
   handleGiveawayStart, handleGiveawayEnd, handleGiveawayReroll, handleGiveawayList,
 } from "./modules/giveaway.js";
 
+// Welcome / Farewell (Carl-bot style)
+import {
+  registerWelcomeHandlers,
+  handleWelcomeSetup, handleWelcomeTest, handleWelcomeDisable, handleFarewellSetup,
+} from "./modules/welcome.js";
+
+// Admin extras
+import {
+  handleDeleteChannel, handleDuplicateChannel, handleDeleteRole, handleDuplicateRole,
+} from "./modules/admin_extra.js";
+
+// Embed builder
+import {
+  registerEmbedBuilderHandlers, handleEmbedSend, handleEmbedQuick,
+} from "./modules/embed_builder.js";
+
+// Invite tracking
+import {
+  registerInviteHandlers, handleInvites, handleInviteLeaderboard,
+} from "./modules/invite_tracking.js";
+
+// Media-only + NQN
+import {
+  registerMediaNqnHandlers,
+  handleMediaOnlyAdd, handleMediaOnlyRemove, handleNqnToggle,
+} from "./modules/media_nqn.js";
+
+// Enhanced Voice (user controls + drag me)
+import {
+  handleVcLock, handleVcUnlock, handleVcLimit, handleVcRename,
+  handleVcKick, handleVcBan, handleVcUnban, handleVcTransfer, handleVcClaim,
+  handleDragMe,
+} from "./modules/voice.js";
+
+// Multi-category Tickets
+import {
+  handleTicketCategoryAdd, handleTicketCategoryList, handleTicketCategoryRemove, handleTicketPanelPost,
+} from "./modules/tickets.js";
+
 const commands = [
   // ── Moderation ──
   new SlashCommandBuilder()
@@ -206,16 +245,50 @@ const commands = [
 
   // ── Voice ──
   new SlashCommandBuilder()
-    .setName("voicemaster").setDescription("Set up temporary voice channels")
-    .addSubcommand((s) => s.setName("setup").setDescription("Set the Join-to-Create channel")
-      .addChannelOption((o) => o.setName("channel").setDescription("Trigger voice channel").setRequired(true))),
+    .setName("voicemaster").setDescription("Set up the Join-to-Create + Waiting Room voice system")
+    .addSubcommand((s) => s.setName("setup").setDescription("Auto-create hub category, trigger channel, and waiting room")),
+
+  new SlashCommandBuilder()
+    .setName("vc").setDescription("Control your temporary voice channel")
+    .addSubcommand((s) => s.setName("lock").setDescription("Lock your channel (no new joins)"))
+    .addSubcommand((s) => s.setName("unlock").setDescription("Unlock your channel"))
+    .addSubcommand((s) => s.setName("limit").setDescription("Set user limit")
+      .addIntegerOption((o) => o.setName("limit").setDescription("Max users (0 = unlimited)").setRequired(true).setMinValue(0).setMaxValue(99)))
+    .addSubcommand((s) => s.setName("rename").setDescription("Rename your channel")
+      .addStringOption((o) => o.setName("name").setDescription("New channel name").setRequired(true).setMaxLength(100)))
+    .addSubcommand((s) => s.setName("kick").setDescription("Kick a user from your channel")
+      .addUserOption((o) => o.setName("user").setDescription("User to kick").setRequired(true)))
+    .addSubcommand((s) => s.setName("ban").setDescription("Ban a user from your channel")
+      .addUserOption((o) => o.setName("user").setDescription("User to ban").setRequired(true)))
+    .addSubcommand((s) => s.setName("unban").setDescription("Unban a user from your channel")
+      .addUserOption((o) => o.setName("user").setDescription("User to unban").setRequired(true)))
+    .addSubcommand((s) => s.setName("transfer").setDescription("Transfer ownership to another member")
+      .addUserOption((o) => o.setName("user").setDescription("New owner").setRequired(true)))
+    .addSubcommand((s) => s.setName("claim").setDescription("Claim an ownerless temp channel you are in")),
+
+  new SlashCommandBuilder()
+    .setName("dragme").setDescription("Request to be dragged from waiting room into a locked VC"),
 
   // ── Tickets ──
   new SlashCommandBuilder()
     .setName("ticket").setDescription("Manage the support ticket system")
-    .addSubcommand((s) => s.setName("setup").setDescription("Create the ticket panel")
+    .addSubcommand((s) => s.setName("setup").setDescription("Create a default single-category ticket panel")
       .addChannelOption((o) => o.setName("channel").setDescription("Channel for the panel").setRequired(true))
-      .addRoleOption((o) => o.setName("support_role").setDescription("Role that sees all tickets"))),
+      .addRoleOption((o) => o.setName("support_role").setDescription("Role that sees all tickets")))
+    .addSubcommand((s) => s.setName("category-add").setDescription("Add a ticket category with its own panel")
+      .addStringOption((o) => o.setName("name").setDescription("Category name").setRequired(true))
+      .addStringOption((o) => o.setName("description").setDescription("Description shown on the panel"))
+      .addStringOption((o) => o.setName("emoji").setDescription("Emoji for this category (e.g. 🎫)"))
+      .addRoleOption((o) => o.setName("support_role").setDescription("Support role for this category"))
+      .addChannelOption((o) => o.setName("category").setDescription("Discord category channel for tickets"))
+      .addChannelOption((o) => o.setName("transcript_channel").setDescription("Channel to post transcripts when closed"))
+      .addStringOption((o) => o.setName("color").setDescription("Embed hex color (e.g. #5865F2)")))
+    .addSubcommand((s) => s.setName("category-list").setDescription("List all ticket categories"))
+    .addSubcommand((s) => s.setName("category-remove").setDescription("Remove a ticket category")
+      .addIntegerOption((o) => o.setName("id").setDescription("Category ID").setRequired(true)))
+    .addSubcommand((s) => s.setName("panel-post").setDescription("Post a category's panel button to a channel")
+      .addIntegerOption((o) => o.setName("category_id").setDescription("Category ID from /ticket category-list").setRequired(true))
+      .addChannelOption((o) => o.setName("channel").setDescription("Channel to post in").setRequired(true))),
 
   // ── Applications ──
   new SlashCommandBuilder()
@@ -469,6 +542,86 @@ const commands = [
       .addIntegerOption((o) => o.setName("id").setDescription("Giveaway ID").setRequired(true)))
     .addSubcommand((s) => s.setName("list").setDescription("List active giveaways")),
 
+  // ── Welcome / Farewell (Carl-bot style) ──
+  new SlashCommandBuilder()
+    .setName("welcome").setDescription("Configure welcome messages")
+    .addSubcommand((s) => s.setName("setup").setDescription("Set up the welcome message")
+      .addChannelOption((o) => o.setName("channel").setDescription("Channel to post welcome in").setRequired(true))
+      .addStringOption((o) => o.setName("message").setDescription("Message text — use {mention} {user} {server} {membercount}"))
+      .addStringOption((o) => o.setName("title").setDescription("Embed title"))
+      .addStringOption((o) => o.setName("color").setDescription("Hex color (e.g. #5865F2)"))
+      .addStringOption((o) => o.setName("footer").setDescription("Footer text"))
+      .addStringOption((o) => o.setName("image").setDescription("Banner image URL"))
+      .addBooleanOption((o) => o.setName("dm").setDescription("Also send a DM to new members?"))
+      .addStringOption((o) => o.setName("dm_message").setDescription("DM message text")))
+    .addSubcommand((s) => s.setName("test").setDescription("Preview the welcome message for yourself"))
+    .addSubcommand((s) => s.setName("disable").setDescription("Disable welcome or farewell messages")
+      .addStringOption((o) => o.setName("type").setDescription("welcome or farewell").setRequired(true)
+        .addChoices({ name: "Welcome", value: "welcome" }, { name: "Farewell", value: "farewell" }))),
+
+  new SlashCommandBuilder()
+    .setName("farewell").setDescription("Configure farewell messages")
+    .addSubcommand((s) => s.setName("setup").setDescription("Set up the farewell message")
+      .addChannelOption((o) => o.setName("channel").setDescription("Channel for farewell messages").setRequired(true))
+      .addStringOption((o) => o.setName("message").setDescription("Message — use {user} {server}"))
+      .addStringOption((o) => o.setName("color").setDescription("Hex color (e.g. #F04747)"))),
+
+  // ── Admin Extras ──
+  new SlashCommandBuilder()
+    .setName("deletechannel").setDescription("Delete a channel")
+    .addChannelOption((o) => o.setName("channel").setDescription("Channel to delete").setRequired(true))
+    .addStringOption((o) => o.setName("reason").setDescription("Reason for deletion")),
+
+  new SlashCommandBuilder()
+    .setName("duplicatechannel").setDescription("Clone a channel with all its settings")
+    .addChannelOption((o) => o.setName("channel").setDescription("Channel to clone").setRequired(true))
+    .addStringOption((o) => o.setName("name").setDescription("Name for the cloned channel")),
+
+  new SlashCommandBuilder()
+    .setName("deleterole").setDescription("Delete a role")
+    .addRoleOption((o) => o.setName("role").setDescription("Role to delete").setRequired(true))
+    .addStringOption((o) => o.setName("reason").setDescription("Reason")),
+
+  new SlashCommandBuilder()
+    .setName("duplicaterole").setDescription("Duplicate a role with same color and permissions")
+    .addRoleOption((o) => o.setName("role").setDescription("Role to duplicate").setRequired(true))
+    .addStringOption((o) => o.setName("name").setDescription("Name for the new role")),
+
+  // ── Embed Builder ──
+  new SlashCommandBuilder()
+    .setName("embed").setDescription("Create and send custom embeds")
+    .addSubcommand((s) => s.setName("send").setDescription("Open the embed builder form (modal)")
+      .addChannelOption((o) => o.setName("channel").setDescription("Channel to send embed in").setRequired(true)))
+    .addSubcommand((s) => s.setName("quick").setDescription("Build embed via command options (no modal)")
+      .addChannelOption((o) => o.setName("channel").setDescription("Channel to send in").setRequired(true))
+      .addStringOption((o) => o.setName("description").setDescription("Embed body text").setRequired(true))
+      .addStringOption((o) => o.setName("title").setDescription("Title"))
+      .addStringOption((o) => o.setName("color").setDescription("Hex color (e.g. #5865F2)"))
+      .addStringOption((o) => o.setName("footer").setDescription("Footer text"))
+      .addStringOption((o) => o.setName("image").setDescription("Full-size image URL"))
+      .addStringOption((o) => o.setName("thumbnail").setDescription("Small thumbnail URL"))
+      .addStringOption((o) => o.setName("author").setDescription("Author name"))),
+
+  // ── Invite Tracking ──
+  new SlashCommandBuilder()
+    .setName("invites").setDescription("See how many members a user has invited")
+    .addUserOption((o) => o.setName("user").setDescription("User to check (defaults to you)")),
+
+  new SlashCommandBuilder()
+    .setName("inviteleaderboard").setDescription("View the top inviters leaderboard"),
+
+  // ── Media-only + NQN ──
+  new SlashCommandBuilder()
+    .setName("mediaonly").setDescription("Restrict a channel to media/links only")
+    .addSubcommand((s) => s.setName("add").setDescription("Enable media-only mode in a channel")
+      .addChannelOption((o) => o.setName("channel").setDescription("Channel to lock to media-only").setRequired(true)))
+    .addSubcommand((s) => s.setName("remove").setDescription("Remove media-only restriction")
+      .addChannelOption((o) => o.setName("channel").setDescription("Channel to unrestrict").setRequired(true))),
+
+  new SlashCommandBuilder()
+    .setName("nqn").setDescription("Toggle NQN-style external emoji replacement for this server")
+    .addBooleanOption((o) => o.setName("enabled").setDescription("Enable or disable").setRequired(true)),
+
   // ── Logging (Zynrax-style) ──
   new SlashCommandBuilder()
     .setName("logsetup").setDescription("Configure granular log channels")
@@ -500,13 +653,19 @@ async function handleHelp(interaction: ChatInputCommandInteraction): Promise<voi
       { name: "🎮 Pokemon", value: "`/catch` `/pokemon` `/pokedex` `/battle` — Pokemon spawn randomly while chatting!" },
       { name: "💾 Backups", value: "`/backup create|list|load|delete`" },
       { name: "📅 Events", value: "`/event create|list|delete` — RSVP buttons auto-posted" },
-      { name: "🔊 Voice", value: "`/voicemaster setup` — Auto temp channels on join" },
-      { name: "🎫 Tickets", value: "`/ticket setup` — Private support ticket channels" },
+      { name: "🔊 Voice", value: "`/voicemaster setup` auto-creates hub + waiting room • `/vc lock|unlock|limit|rename|kick|ban|transfer|claim` — owner controls • `/dragme` — request drag from waiting room" },
+      { name: "🎫 Tickets", value: "`/ticket setup` default panel • `/ticket category-add|list|remove` multi-category • `/ticket panel-post` — transcript-to-channel on close" },
       { name: "📝 Applications", value: "`/application create|addquestion|list` • `/application panel post|edit|list` • `/apply`" },
       { name: "📣 Announcements", value: "`/announce #channel [message]` — Fully customizable embeds with ping support" },
       { name: "🪙 Economy", value: "`/balance` `/daily` `/work` `/pay` `/gamble` `/pet` `/snuggle` `/richlist` `/shop` `/buy` `/drop` `/economy setup`" },
       { name: "🎉 Giveaways", value: "`/giveaway start|end|reroll|list` — Role/level gating, bypass roles, auto-end timers" },
       { name: "💬 Autoresponders", value: "`/autorespond add|remove|list` — Keyword-triggered embed responses" },
+      { name: "👋 Welcome/Farewell", value: "`/welcome setup|test|disable` `/farewell setup` — custom embeds with `{mention}` `{user}` `{server}` `{membercount}`, DM welcome, ban log" },
+      { name: "🔧 Admin Tools", value: "`/deletechannel` `/duplicatechannel` `/deleterole` `/duplicaterole`" },
+      { name: "🎨 Embed Builder", value: "`/embed send` (modal form) `/embed quick` (command options) — send custom embeds to any channel" },
+      { name: "🔗 Invite Tracking", value: "`/invites [@user]` `/inviteleaderboard` — tracks who invited whom" },
+      { name: "📸 Media-only", value: "`/mediaonly add|remove` — restrict channels to images/links only" },
+      { name: "🎭 NQN Emojis", value: "`/nqn enable:true/false` — use `:emoji_name:` to post external/animated emojis via webhook + paste links to get message previews" },
       { name: "⭐ Leveling", value: "`/rank` `/leaderboard` `/levelrole` `/inactive` `/statrole add|remove|list`" },
       { name: "📊 Stats", value: "`/serverstats` `/statcounter add|remove|list` `/playerstats` `/topchatters` `/topvoice`" },
       { name: "🎥 Creator Alerts", value: "`/youtube add|remove|list` `/twitch add|remove|list`" },
@@ -554,6 +713,10 @@ export async function startBot(): Promise<void> {
   registerAdvancedLoggingHandlers(client);
   registerEconomyHandlers(client);
   registerGiveawayHandlers(client);
+  registerWelcomeHandlers(client);
+  registerInviteHandlers(client);
+  registerMediaNqnHandlers(client);
+  registerEmbedBuilderHandlers(client);
 
   client.on(Events.ClientReady, async (c) => {
     logger.info({ tag: c.user.tag }, "Discord bot logged in");
@@ -607,9 +770,23 @@ export async function startBot(): Promise<void> {
 
       // Voice
       if (commandName === "voicemaster" && sub === "setup") return await handleVoiceMasterSetup(interaction);
+      if (commandName === "vc" && sub === "lock") return await handleVcLock(interaction);
+      if (commandName === "vc" && sub === "unlock") return await handleVcUnlock(interaction);
+      if (commandName === "vc" && sub === "limit") return await handleVcLimit(interaction);
+      if (commandName === "vc" && sub === "rename") return await handleVcRename(interaction);
+      if (commandName === "vc" && sub === "kick") return await handleVcKick(interaction);
+      if (commandName === "vc" && sub === "ban") return await handleVcBan(interaction);
+      if (commandName === "vc" && sub === "unban") return await handleVcUnban(interaction);
+      if (commandName === "vc" && sub === "transfer") return await handleVcTransfer(interaction);
+      if (commandName === "vc" && sub === "claim") return await handleVcClaim(interaction);
+      if (commandName === "dragme") return await handleDragMe(interaction);
 
       // Tickets
       if (commandName === "ticket" && sub === "setup") return await handleTicketSetup(interaction);
+      if (commandName === "ticket" && sub === "category-add") return await handleTicketCategoryAdd(interaction);
+      if (commandName === "ticket" && sub === "category-list") return await handleTicketCategoryList(interaction);
+      if (commandName === "ticket" && sub === "category-remove") return await handleTicketCategoryRemove(interaction);
+      if (commandName === "ticket" && sub === "panel-post") return await handleTicketPanelPost(interaction);
 
       // Applications
       if (commandName === "application" && sub === "create") return await handleApplicationCreate(interaction);
@@ -679,6 +856,31 @@ export async function startBot(): Promise<void> {
       if (commandName === "giveaway" && sub === "end") return await handleGiveawayEnd(interaction, client);
       if (commandName === "giveaway" && sub === "reroll") return await handleGiveawayReroll(interaction, client);
       if (commandName === "giveaway" && sub === "list") return await handleGiveawayList(interaction);
+
+      // Welcome / Farewell
+      if (commandName === "welcome" && sub === "setup") return await handleWelcomeSetup(interaction);
+      if (commandName === "welcome" && sub === "test") return await handleWelcomeTest(interaction);
+      if (commandName === "welcome" && sub === "disable") return await handleWelcomeDisable(interaction);
+      if (commandName === "farewell" && sub === "setup") return await handleFarewellSetup(interaction);
+
+      // Admin extras
+      if (commandName === "deletechannel") return await handleDeleteChannel(interaction);
+      if (commandName === "duplicatechannel") return await handleDuplicateChannel(interaction);
+      if (commandName === "deleterole") return await handleDeleteRole(interaction);
+      if (commandName === "duplicaterole") return await handleDuplicateRole(interaction);
+
+      // Embed builder
+      if (commandName === "embed" && sub === "send") return await handleEmbedSend(interaction);
+      if (commandName === "embed" && sub === "quick") return await handleEmbedQuick(interaction);
+
+      // Invite tracking
+      if (commandName === "invites") return await handleInvites(interaction);
+      if (commandName === "inviteleaderboard") return await handleInviteLeaderboard(interaction);
+
+      // Media-only + NQN
+      if (commandName === "mediaonly" && sub === "add") return await handleMediaOnlyAdd(interaction);
+      if (commandName === "mediaonly" && sub === "remove") return await handleMediaOnlyRemove(interaction);
+      if (commandName === "nqn") return await handleNqnToggle(interaction);
 
       // Logging
       if (commandName === "logsetup") return await handleLogSetup(interaction);

@@ -6,7 +6,8 @@ export const tickets = pgTable("tickets", {
   ticketNumber: integer("ticket_number").notNull(),
   channelId: text("channel_id").notNull(),
   userId: text("user_id").notNull(),
-  status: text("status").notNull().default("open"), // open | closed
+  categoryId: integer("category_id"),
+  status: text("status").notNull().default("open"),
   transcript: text("transcript"),
   closedBy: text("closed_by"),
   createdAt: timestamp("created_at").defaultNow(),
